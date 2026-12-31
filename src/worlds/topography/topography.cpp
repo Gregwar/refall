@@ -764,7 +764,7 @@ void TopographyWorld::onEvent(const GameEvent& ev, const Game& game) {
                 if (c.y < Game::H - 1 && rows[c.y + 1] && ids_[c.y + 1][c.x] == id) m |= 4;
                 if (c.y > 0 && rows[c.y - 1] && ids_[c.y - 1][c.x] == id) m |= 8;
             }
-            fading_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f});
+            fading_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, dropAt(c.x, c.y)});
         }
         // the debris: fans of sediment against both walls, at the rows' height (kept for the song)
         const bool quadClear = ev.count >= 4;
@@ -811,15 +811,21 @@ void TopographyWorld::onEvent(const GameEvent& ev, const Game& game) {
 // =====================================================================================================
 
 void TopographyWorld::cell(float x, float y, float half, int mask, const vec3& fill, float alpha, int kind, float inset,
-                              float formA, float shrink, const vec3& line) {
+                              float formA, float shrink, const vec3& line, float turn) {
     if (alpha <= 0.003f) return;
     cells_.push_back({{x, y, half, (float)mask}, {fill.x, fill.y, fill.z, alpha}, {(float)kind, inset, formA, shrink},
-                      {line.x, line.y, line.z, 0.f}});
+                      {line.x, line.y, line.z, turn}});
+}
+
+void TopographyWorld::plateau(float x, float y, float half, int mask, int type, float drop, float alpha, float inset, float formA, float shrink) {
+    const vec3 own = pal_.piece[std::clamp(type, 0, 6)], c = blockColor(own, type, drop);
+    const bool turns = drop > 0.f && drop < 1.f;
+    cell(x, y, half, mask, turns ? own : c, alpha, 0, inset, formA, shrink, c * (pal_.dark > 0.5f ? 0.42f : 0.5f),
+         turns ? 1.f + std::clamp(type, 0, 6) + 0.9f * drop : 0.f);
 }
 
 void TopographyWorld::buildBoard(const Game& g) {
-    auto lineOf = [&](const vec3& c) { return pal_.dark > 0.5f ? c * 0.42f : c * 0.5f; };
-    auto pieceCol = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
+
     // the mask of a cell's same-piece neighbors (bits: left right down up, down-left down-right up-left up-right;
     // board up = game y - 1)
     auto maskOf = [&](int x, int y, auto same) {
@@ -848,14 +854,13 @@ void TopographyWorld::buildBoard(const Game& g) {
                 const float rowFrac = (Game::H - 1 - y) / (float)(Game::H - Game::HIDDEN);
                 alpha *= 1.f - smoothstepf(rowFrac * 0.8f, rowFrac * 0.8f + 0.2f, over_);
             }
-            cell(p.x, p.y, 0.5f, maskOf(x, y, same), pieceCol(c.type), alpha, 0, form, 1.f, 0.f, lineOf(pieceCol(c.type)));
+            plateau(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, dropAt(x, y), alpha, form, 1.f, 0.f);
         }
     // Cleared cells sinking into the map (real time, under half a second).
     for (const Fading& f : fading_) {
         const float a = 1.f - smoothstepf(0.12f, 0.36f, f.t);
         const float sh = 0.3f * smoothstepf(0.f, 0.36f, f.t);
-        cell(f.x, f.y, 0.5f, f.mask, pieceCol(f.type), a, 0, form + sh * 0.5f, 1.f - smoothstepf(0.f, 0.2f, f.t), sh,
-             lineOf(pieceCol(f.type)));
+        plateau(f.x, f.y, 0.5f, f.mask, f.type, f.drop, a, form + sh * 0.5f, 1.f - smoothstepf(0.f, 0.2f, f.t), sh);
     }
     // The ghost (a dashed border), the hovering piece's shadow and the piece.
     if (g.hasPiece() && !g.over()) {
@@ -880,7 +885,7 @@ void TopographyWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), lerp(pieceCol(p.type), pal_.index, 0.25f), 0.85f, 1, 0.f, 0.f, 0.f, vec3(0.f));
+                cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inGhost), lerp(blockColor(pal_.piece[std::clamp(p.type, 0, 6)], p.type, dropLoose()), pal_.index, 0.25f), 0.85f, 1, 0.f, 0.f, 0.f, vec3(0.f));
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
@@ -893,7 +898,7 @@ void TopographyWorld::buildBoard(const Game& g) {
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), pieceCol(p.type), 1.f, 0, form, 1.f, 0.f, lineOf(pieceCol(p.type)));
+            plateau(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, dropLoose(), 1.f, form, 1.f, 0.f);
         }
     }
     // Previews.
@@ -914,7 +919,7 @@ void TopographyWorld::buildBoard(const Game& g) {
         };
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), pieceCol(type), alpha, 0, form, 1.f, 0.f, lineOf(pieceCol(type)));
+            plateau(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), type, dropLoose(), alpha, form, 1.f, 0.f);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -1073,7 +1078,7 @@ void TopographyWorld::render(const Frame& f, GLuint fbo) {
     }
     tint_ = approach(tint_, 0.1f, 1.2f, dt);
     pond_ = approach(pond_, overT_ < 0.f ? 1.f : 0.f, 0.25f, dt); // the hollows fill slowly
-    for (auto& fd : fading_) fd.t += dt * clearPace_; // a clear runs in real time, even in slow motion
+    for (auto& fd : fading_) { fd.t += dt * clearPace_; fd.drop = thrownAt(fd.drop); } // a clear runs in real time, even in slow motion
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > 0.4f; }), fading_.end());
 
     updateTerrain(game, f.paused ? 0.f : dt, wdt, f.bare);
@@ -1152,6 +1157,9 @@ void TopographyWorld::render(const Frame& f, GLuint fbo) {
         set1f(progCell_, "uLineW", std::max(0.9f, 1.15f * s));
         set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));
         set3f(progCell_, "uBridgeInk", bridge_.ink);
+        vec3 to[7];
+        for (int i = 0; i < 7; i++) to[i] = blockColor(pal_.piece[i], i, 1.f);
+        glUniform3fv(ugl::U(progCell_, "uDrop"), 7, &to[0].x);
         glBindVertexArray(cellVao_);
         glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
         glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(CellInst), cells_.data(), GL_STREAM_DRAW);

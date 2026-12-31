@@ -113,6 +113,7 @@ public:
     void setBonus(bool on) override { slowOn_ = on; }
     void render(const Frame& f, GLuint fbo) override;
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
     vec2 project(const vec3& p) const override { return layout::project(vp_, p, width_, height_); }
     TransitionHints hints() const override;
@@ -130,15 +131,16 @@ private:
 
     struct CellInst { float a[4], b[4], c[4]; };
     std::vector<CellInst> cells_;
-    void cell(float x, float y, float half, float rot, int type, float alpha, int mode, float scale, float k);
+    void cell(float x, float y, float half, float rot, int type, float drop, float alpha, int mode, float scale, float k); // (drop: how far it has changed for the drop's color)
     void buildBoard(const Game& g);
-    struct Pop { float x, y; int type; float t; };
+    struct Pop { float x, y; int type; float t, drop; }; // (drop: World::thrownAt)
     std::vector<Pop> pops_;
 
     // Particles: the clears' petals and bubbles (behind the well), the hard drops' petals (at the contact, under the
     // blocks), the sparkle dust of a landing or a clear (over the blocks).
     enum Layer { L_BACK, L_UNDER, L_OVER };
-    struct Part { float x, y, vx, vy, rot, spin, size, age, life, seed; int kind; vec3 col; Layer layer; };
+    struct Part { float x, y, vx, vy, rot, spin, size, age, life, seed; int kind; vec3 col; Layer layer; int type = -1; float drop = 0.f; }; // (type: a block's petal, and how much of the drop's color it has)
+    vec3 partColor(const Part& p) const { return p.type < 0 || p.drop <= 0.f ? p.col : lerp(p.col, ugl::toSrgb(blockColor(p.col, p.type, 1.f)), p.drop); }
     std::vector<Part> parts_;
     void dust(float x, float y, int count, float spread);
 
@@ -317,6 +319,8 @@ void PinkVibeWorld::onEvent(const GameEvent& ev, const Game& game) {
             p.seed = rng_.uniform();
             p.kind = K_PETAL;
             p.col = shownPiece_[std::clamp(type, 0, 6)];
+            p.type = std::clamp(type, 0, 6);
+            p.drop = dropLoose();
             p.layer = L_UNDER;
             parts_.push_back(p);
         }
@@ -326,7 +330,7 @@ void PinkVibeWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (auto& c : ev.cells) {
             if (c.y < 0) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            pops_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), 0.f});
+            pops_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), 0.f, dropAt(c.x, c.y)});
             const float side = p.x + rng_.range(-1.f, 1.f) < 0.f ? -1.f : 1.f;
             for (int i = 0; i < 2; i++) {
                 Part q;
@@ -342,6 +346,7 @@ void PinkVibeWorld::onEvent(const GameEvent& ev, const Game& game) {
                 q.seed = rng_.uniform();
                 q.kind = i == 0 ? K_PETAL : (rng_.chance(0.6f) ? K_BUBBLE : K_PETAL);
                 q.col = i == 0 ? shownPiece_[std::clamp(c.type, 0, 6)] : rim_;
+                if (i == 0) { q.type = std::clamp(c.type, 0, 6); q.drop = dropAt(c.x, c.y); }
                 q.layer = L_BACK;
                 parts_.push_back(q);
             }
@@ -381,7 +386,8 @@ void PinkVibeWorld::onEvent(const GameEvent& ev, const Game& game) {
                 q.life = rng_.range(3.f, 3.8f);
                 q.seed = rng_.uniform();
                 q.kind = i % 3 == 0 ? K_HEART : i % 3 == 1 ? K_PETAL : K_BUBBLE;
-                q.col = q.kind == K_BUBBLE ? rim_ : shownPiece_[rng_.irange(0, 6)];
+                if (q.kind == K_BUBBLE) q.col = rim_;
+                else { q.type = rng_.irange(0, 6); q.col = shownPiece_[q.type]; q.drop = dropLoose(); }
                 q.layer = L_BACK;
                 parts_.push_back(q);
             }
@@ -427,10 +433,10 @@ void PinkVibeWorld::dust(float x, float y, int count, float spread) {
 // Board
 // =====================================================================================================
 
-void PinkVibeWorld::cell(float x, float y, float half, float rot, int type, float alpha, int mode, float scale, float k) {
+void PinkVibeWorld::cell(float x, float y, float half, float rot, int type, float drop, float alpha, int mode, float scale, float k) {
     if (alpha <= 0.003f || scale <= 0.f) return;
     const vec3 c = piece_[std::clamp(type, 0, 6)];
-    cells_.push_back({{x, y, half, rot}, {(float)type, alpha, (float)mode, scale}, {c.x, c.y, c.z, k}});
+    cells_.push_back({{x, y, half, rot}, {(float)std::clamp(type, 0, 6) + 0.9f * drop, alpha, (float)mode, scale}, {c.x, c.y, c.z, k}});
 }
 
 void PinkVibeWorld::buildBoard(const Game& g) {
@@ -442,13 +448,13 @@ void PinkVibeWorld::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             float k = -0.3f * std::pow(saturate(c.flash), 10.f);
             if (over_ > 0.f) k = 0.75f * saturate(overRows - (y - Game::HIDDEN));
-            cell(p.x, p.y, 0.5f, 0.f, c.type, layout::shown(p.y), 0, 1.f, k);
+            cell(p.x, p.y, 0.5f, 0.f, c.type, dropAt(x, y), layout::shown(p.y), 0, 1.f, k);
         }
     for (const Pop& p : pops_) {
         // a soft swell, then the tile shrinks away and fades
         const float t = saturate(p.t / CLEAR_T);
         const float sc = (1.f + 0.12f * std::sin(std::min(t * 2.5f, 1.f) * PI)) * (1.f - 0.6f * ease((t - 0.3f) / 0.7f));
-        cell(p.x, p.y, 0.5f, 0.f, p.type, 1.f - ease((t - 0.35f) / 0.65f), 0, sc, -0.35f * (1.f - t));
+        cell(p.x, p.y, 0.5f, 0.f, p.type, p.drop, 1.f - ease((t - 0.35f) / 0.65f), 0, sc, -0.35f * (1.f - t));
     }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -462,14 +468,14 @@ void PinkVibeWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                cell(w.x, w.y, 0.5f, 0.f, p.type, 1.f, 1, 1.f, 0.f);
+                cell(w.x, w.y, 0.5f, 0.f, p.type, dropLoose(), 1.f, 1, 1.f, 0.f);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cs) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, 0.f, p.type, 1.f, 3, 1.f, 0.f);
+            cell(w.x, w.y, 0.5f, 0.f, p.type, dropLoose(), 1.f, 3, 1.f, 0.f);
         }
     }
     auto preview = [&](int type, vec2 center, float sc, float alpha) {
@@ -484,7 +490,7 @@ void PinkVibeWorld::buildBoard(const Game& g) {
         }
         for (auto& c : cs)
             cell(center.x + (c[0] - (minx + maxx) * 0.5f) * sc, center.y - (c[1] - (miny + maxy) * 0.5f) * sc, 0.5f, 0.f, type,
-                 alpha, 2, sc, 0.f);
+                 dropLoose(), alpha, 2, sc, 0.f);
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
     for (int i = 0; i < 3; i++) {
@@ -647,10 +653,11 @@ void PinkVibeWorld::render(const Frame& f, GLuint fbo) {
     }
 
     // ---- Particles, pops.
-    for (Pop& p : pops_) p.t += dt * clearPace_;
+    for (Pop& p : pops_) { p.t += dt * clearPace_; p.drop = thrownAt(p.drop); }
     pops_.erase(std::remove_if(pops_.begin(), pops_.end(), [](const Pop& p) { return p.t > CLEAR_T; }), pops_.end());
     for (Part& p : parts_) {
         p.age += dt;
+        p.drop = thrownAt(p.drop);
         if (p.age < 0.f) continue;
         const bool back = p.layer == L_BACK;
         p.x += (p.vx + (back ? 0.5f * std::sin(p.age * 1.7f + p.seed * 9.f) : 0.f)) * dt;
@@ -707,9 +714,9 @@ void PinkVibeWorld::render(const Frame& f, GLuint fbo) {
         float a = saturate(p.age / 0.15f) * (1.f - ease((p.age - p.life + 0.9f) / 0.9f));
         if (inColumn(p.x, p.y)) a *= 0.4f;
         const float r = p.size;
-        const vec3 hi = lerp(p.col, vec3(1.f), 0.55f);
-        if (p.kind == K_PETAL) sprite(K_PETAL, p.x, p.y, r, r * 0.6f, p.rot, a * 0.95f, p.col, hi);
-        else if (p.kind == K_HEART) sprite(K_HEART, p.x, p.y, r, r, p.rot * 0.3f, a * 0.95f, p.col, hi);
+        const vec3 col = partColor(p), hi = lerp(col, vec3(1.f), 0.55f);
+        if (p.kind == K_PETAL) sprite(K_PETAL, p.x, p.y, r, r * 0.6f, p.rot, a * 0.95f, col, hi);
+        else if (p.kind == K_HEART) sprite(K_HEART, p.x, p.y, r, r, p.rot * 0.3f, a * 0.95f, col, hi);
         else sprite(K_BUBBLE, p.x, p.y, r, r, 0.f, a * 0.85f, p.col, vec3(1.f));
     }
     flushSprites();
@@ -720,7 +727,8 @@ void PinkVibeWorld::render(const Frame& f, GLuint fbo) {
         for (const Part& p : parts_) {
             if (p.layer != L_UNDER) continue;
             const float a = 1.f - ease((p.age / p.life - 0.4f) / 0.6f);
-            sprite(K_PETAL, p.x, p.y, p.size, p.size * 0.6f, p.rot, a, p.col, lerp(p.col, vec3(1.f), 0.5f));
+            const vec3 col = partColor(p);
+            sprite(K_PETAL, p.x, p.y, p.size, p.size * 0.6f, p.rot, a, col, lerp(col, vec3(1.f), 0.5f));
         }
         flushSprites();
 
@@ -738,6 +746,9 @@ void PinkVibeWorld::render(const Frame& f, GLuint fbo) {
                 const std::string n = "uVivid[" + std::to_string(i) + "]";
                 set3f(progCell_, n.c_str(), dropPiece_[i]);
             }
+            vec3 to[7];
+            for (int i = 0; i < 7; i++) to[i] = ugl::toSrgb(blockColor(piece_[i], i, 1.f));
+            glUniform3fv(ugl::U(progCell_, "uDrop"), 7, &to[0].x);
             glBindVertexArray(cellVao_);
             glBindBuffer(GL_ARRAY_BUFFER, cellVbo_);
             glBufferData(GL_ARRAY_BUFFER, cells_.size() * sizeof(CellInst), cells_.data(), GL_STREAM_DRAW);

@@ -22,6 +22,7 @@ public:
     void levelUp() override;
     void render(const Frame& f, GLuint fbo) override;
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
@@ -81,7 +82,9 @@ private:
     struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
     void cell(float x, float y, float half, int mask, const vec3& fill, float alpha, int kind, float inset,
-              float formA, float shrink, const vec3& line);
+              float formA, float shrink, const vec3& line, float turn = 0.f);
+    // A plateau in its tint, `drop`: how far it has changed for the drop's (`turn` then: its type + 1 + 0.9 x how far, for the shader).
+    void plateau(float x, float y, float half, int mask, int type, float drop, float alpha, float inset, float formA, float shrink);
     void buildBoard(const Game& g);
 
     // ---- The HUD (its lettering: hudLine, the host letters it), and the spot heights in the same letters.
@@ -117,7 +120,7 @@ private:
     int beatCount_ = 0;
 
     // ---- Effects.
-    struct Fading { float x, y; int type, mask; float t; };  // a cleared cell sinking into the map
+    struct Fading { float x, y; int type, mask; float t, drop; };  // a cleared cell sinking into the map
     std::vector<Fading> fading_;
     struct Impact { float x, y, t, amp; };                    // a hard landing's small swell of the ground
     std::vector<Impact> impacts_;

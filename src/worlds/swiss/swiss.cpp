@@ -215,6 +215,7 @@ void SwissWorld::onEvent(const GameEvent& ev, const Game& game) {
             for (int x = 0; x < Game::W; x++) { w.type[x] = -1; w.mask[x] = 0; }
             for (auto& c : ev.cells)
                 if (c.y == y && c.x >= 0 && c.x < Game::W) w.type[c.x] = std::clamp(c.type, 0, 6);
+            for (int x = 0; x < Game::W; x++) w.drop[x] = dropAt(x, y);
             w.t = 0.f;
             w.delay = 0.f;
             w.dir = to;
@@ -240,7 +241,7 @@ void SwissWorld::onEvent(const GameEvent& ev, const Game& game) {
             Wipe w;
             bool any = false;
             w.y = layout::cellPos(0.f, (float)y).y;
-            for (int x = 0; x < Game::W; x++) w.type[x] = -1;
+            for (int x = 0; x < Game::W; x++) { w.type[x] = -1; w.drop[x] = dropAt(x, y); }
             for (auto& c : ev.cells)
                 if (c.y == y && c.x >= 0 && c.x < Game::W) {
                     w.type[c.x] = std::clamp(c.type, 0, 6);
@@ -323,7 +324,10 @@ void SwissWorld::flushShapes() {
 // The board
 // =====================================================================================================
 
-vec3 SwissWorld::pieceColor(int type) const { return hex(poster().pieces[std::clamp(type, 0, 6)]); }
+vec3 SwissWorld::pieceColor(int type, float drop) const {
+    const vec3 own = hex(poster().pieces[std::clamp(type, 0, 6)]);
+    return drop <= 0.f ? own : lerp(own, ugl::toSrgb(blockColor(own, type, 1.f)), drop);
+}
 
 // One cell of a piece: a flat square, inset by the gutter on the sides it does not share with its piece, its corner
 // cut where two shared sides meet around a missing diagonal (so the piece's outline stays clean). Edges snapped to
@@ -369,10 +373,17 @@ void SwissWorld::drawRule(float x, float y, float half, int m, float in, float t
     if (!d) rectPx(leftEnd(m & 16), B - th, rightEnd(m & 32), B, c, a);
 }
 
-// A cell of a piece, as a coach's panel: its color, the pale lining inside its edge.
-void SwissWorld::drawPiece(float x, float y, float half, int m, int type, float a) {
-    const vec3 c = lerp(pieceColor(type), ugl::toSrgb(bridge_.ink), toInk_);
-    drawCell(x, y, half, m, c, a);
+// A cell of a piece, as a coach's panel: its color, the pale lining inside its edge. At the drop's hit another print comes over
+// it, a band rising in each of its cells.
+void SwissWorld::drawPiece(float x, float y, float half, int m, int type, float drop, float a) {
+    const vec3 c = lerp(pieceColor(type, drop), ugl::toSrgb(bridge_.ink), toInk_);
+    if (drop > 0.f && drop < 1.f) {
+        drawCell(x, y, half, m, lerp(pieceColor(type), ugl::toSrgb(bridge_.ink), toInk_), a);
+        const size_t from = shapes_.size();
+        drawCell(x, y, half, m, lerp(pieceColor(type, 1.f), ugl::toSrgb(bridge_.ink), toInk_), a);
+        const float top = std::round(px(0.f, y - half + 2.f * half * drop).y);
+        for (size_t i = from; i < shapes_.size(); i++) shapes_[i].clip[1] = top;
+    } else drawCell(x, y, half, m, c, a);
     const float th = std::max(1.f, std::round(height_ / 1080.f * 2.f * (half < 0.45f ? 0.6f : 1.f)));
     // (laid once every cell is: a corner's rule runs over the next cell)
     shapes_.swap(rules_);
@@ -432,7 +443,7 @@ void SwissWorld::drawBoard(const Game& g) {
                 return false;
             };
             const float th = std::max(1.f, std::round(height_ / 1080.f * 2.5f));
-            const vec3 c = tone(lerp(pieceColor(p.type), ink, 0.25f));
+            const vec3 c = tone(lerp(pieceColor(p.type, dropLoose()), ink, 0.25f));
             for (auto& cc : gc) {
                 if (cc[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)cc[0], (float)cc[1]);
@@ -456,7 +467,7 @@ void SwissWorld::drawBoard(const Game& g) {
                 return false;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            drawPiece(p.x, p.y, 0.5f, mask8(x, y, same), c.type, layout::shown(p.y));
+            drawPiece(p.x, p.y, 0.5f, mask8(x, y, same), c.type, dropAt(x, y), layout::shown(p.y));
         }
 
     // cleared rows: a flat bar sliding out sideways, clipped at the well's edges
@@ -468,7 +479,7 @@ void SwissWorld::drawBoard(const Game& g) {
                 for (int x = 0; x < Game::W; x++) {
                     if (w.type[x] < 0) continue;
                     const vec3 p = layout::cellPos((float)x, 0.f);
-                    drawPiece(p.x, w.y, 0.5f, w.mask[x], w.type[x], layout::shown(w.y));
+                    drawPiece(p.x, w.y, 0.5f, w.mask[x], w.type[x], w.drop[x], layout::shown(w.y));
                 }
                 continue;
             }
@@ -479,7 +490,7 @@ void SwissWorld::drawBoard(const Game& g) {
                 const vec3 p = layout::cellPos((float)x, 0.f);
                 vec2 p0 = px(p.x - 0.5f + dx, w.y + 0.5f - GAP), p1 = px(p.x + 0.5f + dx, w.y - 0.5f + GAP);
                 rectPxClip(std::round(p0.x), std::round(p0.y), std::round(p1.x), std::round(p1.y),
-                           tone(pieceColor(w.type[x])), 1.f, clip);
+                           tone(pieceColor(w.type[x], w.drop[x])), 1.f, clip);
             }
         }
     }
@@ -497,7 +508,7 @@ void SwissWorld::drawBoard(const Game& g) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) { // (whole above the well too: it spawns there)
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            drawPiece(w.x, w.y, 0.5f, mask8(c[0], c[1], in), p.type, 1.f);
+            drawPiece(w.x, w.y, 0.5f, mask8(c[0], c[1], in), p.type, dropLoose(), 1.f);
         }
     }
 
@@ -519,7 +530,7 @@ void SwissWorld::drawBoard(const Game& g) {
         };
         for (auto& c : cells) {
             const float x = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, y = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            drawPiece(x, y, 0.5f * sc, mask8(c[0], c[1], in), type, alpha);
+            drawPiece(x, y, 0.5f * sc, mask8(c[0], c[1], in), type, dropLoose(), alpha);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -627,7 +638,10 @@ void SwissWorld::render(const Frame& f, GLuint fbo) {
         moveTrain(music, overT_ < 0.f, wdt, sdt);
         moveCamera(music, wdt, sdt);
     }
-    for (Wipe& w : wipes_) w.t += dt * clearPace_;
+    for (Wipe& w : wipes_) {
+        w.t += dt * clearPace_;
+        for (float& k : w.drop) k = thrownAt(k);
+    }
     wipes_.erase(std::remove_if(wipes_.begin(), wipes_.end(), [](const Wipe& w) { return w.t > w.delay + WIPE_S; }), wipes_.end());
 
     drawCountry(fbo);

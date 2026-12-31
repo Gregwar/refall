@@ -256,7 +256,7 @@ void main() {
 inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 iA; // x, y, half, rotation
-layout(location = 2) in vec4 iB; // type, alpha, mode (0 block, 1 ghost, 2 preview, 3 the falling piece), scale
+layout(location = 2) in vec4 iB; // type (+ 0.9 x how far it has changed for the drop's color), alpha, mode (0 block, 1 ghost, 2 preview, 3 the falling piece), scale
 layout(location = 3) in vec4 iC; // color, k (< 0: brightening, > 0: game over greying)
 uniform mat4 uVP;
 out vec2 vU, vW;
@@ -277,7 +277,7 @@ flat in vec4 vB, vC;
 out vec4 frag;
 uniform int uPass;            // 0: the soft shadows (and the falling piece's glow), 1: the blocks
 uniform vec3 uShade, uGlow;   // the shadows' deep tint, the falling piece's glow
-uniform vec3 uVivid[7];
+uniform vec3 uVivid[7], uDrop[7]; // (the drop's own colors, where the blocks take them)
 uniform float uWave, uBeat;
 // Each block is a candy cube facing us: a flat creamy face of fondant, an even soft rounded bevel all around it (lit
 // top left, shaded bottom right, a little translucent and glowing at the very edge, like sugared gummy candy), a
@@ -310,7 +310,7 @@ float vnoise(vec2 p) {
 void main() {
     vec2 u = vU;
     AA = max(fwidth(u.x), 1e-4) * 0.75;
-    int type = int(vB.x + 0.5), mode = int(vB.z + 0.5);
+    int type = int(vB.x), mode = int(vB.z + 0.5);
     float d = dBox(u, vec2(FOOT), FOOT_R);
     if (uPass == 0) {
         // a soft shadow pooled just under and around each cube (darkest in the gaps); under the falling piece a soft
@@ -331,6 +331,15 @@ void main() {
         float s = fract(uBeat * 0.5 - dist / 9.0);
         float band = smoothstep(0.0, 0.06, s) * (1.0 - smoothstep(0.06, 0.55, s));
         col = mix(col, uVivid[type], uWave * (0.12 + 0.88 * band));
+    }
+    float drop = min(fract(vB.x) / 0.9, 1.0);
+    if (drop > 0.0) {
+        // the drop's color, an icing poured over the cube from its top; every two beats a little light rises through the stack
+        float s = fract(uBeat * 0.5 - length((vW - vec2(0.0, -11.5)) * vec2(1.3, 1.0)) / 9.0);
+        vec3 ice = mix(uDrop[type], MILK, 0.4 * uWave * smoothstep(0.0, 0.06, s) * (1.0 - smoothstep(0.06, 0.55, s)));
+        float run = 0.5 - u.y + 0.16 * sin(u.x * 11.0 + float(type)) + 0.05 * sin(u.x * 27.0);
+        float front = drop * 1.5 - 0.25;
+        col = mix(drop >= 1.0 ? ice : col, ice, 1.0 - smoothstep(front - AA, front + AA, run));
     }
     if (mode == 1) {
         // the ghost: a soft fill and a clear line of the piece's color, lightened so it reads on the deep well

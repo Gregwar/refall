@@ -380,7 +380,7 @@ void NotepadWorld::onEvent(const GameEvent& ev, const Game& game) {
             if (same(c.x + 1, c.y, ic.id)) mask |= 2;
             if (same(c.x, c.y + 1, ic.id)) mask |= 4;
             if (same(c.x, c.y - 1, ic.id)) mask |= 8;
-            dying_.push_back({c.x, c.y, c.type, mask, mix(ic.id, 1 + (uint64_t)ic.idx), 0.f, 0.32f});
+            dying_.push_back({c.x, c.y, c.type, mask, mix(ic.id, 1 + (uint64_t)ic.idx), 0.f, 0.32f, dropAt(c.x, c.y)});
         }
         // the eraser's crumbs, rolled off the rows
         for (int y = 0; y < Game::H; y++) {
@@ -542,12 +542,21 @@ void NotepadWorld::style(const MusicState& music) {
     }
 }
 
+vec3 NotepadWorld::fillColor(int type, bool drop) const {
+    const Variant& V = VARIANTS[variant_];
+    type = std::clamp(type, 0, 6);
+    vec3 c = hexc(V.piece[type]);
+    if (drop) c = ugl::toSrgb(blockColor(ugl::toLinear(c), type, 1.f));
+    vec3 col = lerp(graphite_, c, colorAmt_);
+    if (slow_ > 0.01f) col = lerp(col, hexc(V.blue), slow_ * 0.85f);
+    return col;
+}
+
 // A piece drawn in the squares: its cells coloured in, one outline around them all. `cells` are board-like
 // cells (x right, row down) at `origin` (cell 0, 0) and `scale`.
 void NotepadWorld::addPiece(std::vector<Item>& out, uint64_t base, const int (*cells)[2], int count, vec2 origin,
                                float scale, int type, float alpha, bool ghost, float residue, float moveResidue,
-                               int maskCells) {
-    (void)maskCells;
+                               float drop) {
     if (count <= 0) return;
     const Variant& V = VARIANTS[variant_];
     const float pseed = hseed(base);
@@ -556,8 +565,7 @@ void NotepadWorld::addPiece(std::vector<Item>& out, uint64_t base, const int (*c
         return false;
     };
     if (!ghost) {
-        vec3 col = lerp(graphite_, hexc(V.piece[type]), colorAmt_);
-        if (slow_ > 0.01f) col = lerp(col, hexc(V.blue), slow_ * 0.85f);
+        const vec3 col = fillColor(type, false);
         int tool = colorAmt_ < 0.5f ? (V.light ? T_PENCIL : T_CHALK) : V.fillTool;
         if (slow_ > 0.5f) tool = V.light ? T_CPENCIL : T_CHALK;
         for (int k = 0; k < count; k++) {
@@ -577,6 +585,7 @@ void NotepadWorld::addPiece(std::vector<Item>& out, uint64_t base, const int (*c
             it.d = pseed;
             it.residue = residue;
             it.moveResidue = moveResidue;
+            it.drop = drop;
             out.push_back(it);
         }
     }
@@ -595,8 +604,10 @@ void NotepadWorld::addPiece(std::vector<Item>& out, uint64_t base, const int (*c
     o.i1 = ghost ? 1 : 0;
     // the ghost: a dashed outline in the piece's own colour (a little deeper; on white paper the pale inks as dark as the
     // others, or they are not seen), lightly hatched inside
-    vec3 gcol = lerp(hexc(V.piece[type]), outlineCol_, V.light ? 0.f : 0.1f);
-    if (V.light) gcol = gcol * std::min(1.f, 0.16f / luminance(gcol));
+    vec3 gcol = hexc(V.piece[type]);
+    if (drop > 0.f) gcol = lerp(gcol, ugl::toSrgb(blockColor(vec3(0.f), type, 1.f)), drop);
+    gcol = lerp(gcol, outlineCol_, V.light ? 0.f : 0.1f);
+    if (V.light) gcol = gcol * std::min(1.f, lerpf(0.16f, 0.32f, drop) / luminance(gcol));
     gcol = lerp(graphite_, gcol, std::max(0.45f, colorAmt_));
     if (slow_ > 0.01f) gcol = lerp(gcol, hexc(V.blue), slow_ * 0.85f);
     o.col = ghost ? gcol : outlineCol_;
@@ -604,6 +615,7 @@ void NotepadWorld::addPiece(std::vector<Item>& out, uint64_t base, const int (*c
     o.alpha = ghost ? (V.light ? 1.1f : 0.9f) * alpha : alpha;
     o.b = ghost ? 1.05f : 1.f;
     o.d = pseed;
+    o.drop = drop;
     o.residue = ghost ? 0.f : residue * 0.8f;
     o.moveResidue = ghost ? 0.f : moveResidue;
     out.push_back(o);
@@ -665,7 +677,7 @@ void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
 
     // ---- the stack: one item per cell (its colouring) and one outline per piece
     if (overT_ < 0.f || g.over() == false) {
-        struct Group { uint64_t id; int type; int n; int cells[4][2]; int idx[4]; };
+        struct Group { uint64_t id; int type; int n; int cells[4][2]; int idx[4]; float drop; };
         std::vector<Group> groups;
         for (int y = 0; y < Game::H; y++)
             for (int x = 0; x < Game::W; x++) {
@@ -675,7 +687,7 @@ void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
                 const int row = y - (int)std::lround(g.rowOffset(y));
                 Group* gr = nullptr;
                 for (Group& q : groups) if (q.id == ic.id) { gr = &q; break; }
-                if (!gr || gr->n >= 4) { groups.push_back({ic.id, c.type, 0, {}, {}}); gr = &groups.back(); }
+                if (!gr || gr->n >= 4) { groups.push_back({ic.id, c.type, 0, {}, {}, dropAt(x, y)}); gr = &groups.back(); }
                 gr->cells[gr->n][0] = x;
                 gr->cells[gr->n][1] = row;
                 gr->idx[gr->n] = ic.idx;
@@ -684,7 +696,7 @@ void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
         const vec3 o = cellPos(0, 0);
         for (const Group& gr : groups) {
             const size_t first = out.size();
-            addPiece(out, mix(gr.id, 0xC311), gr.cells, gr.n, v2(o.x, o.y), 1.f, gr.type, 1.f, false, 0.38f, 0.12f);
+            addPiece(out, mix(gr.id, 0xC311), gr.cells, gr.n, v2(o.x, o.y), 1.f, gr.type, 1.f, false, 0.38f, 0.12f, gr.drop);
             // the cells keep their own keys (the piece's index of each cell), so they survive clears and moves
             int k = 0;
             const size_t last = out.size();
@@ -715,6 +727,7 @@ void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
         it.tool = colorAmt_ < 0.5f ? (V.light ? T_PENCIL : T_CHALK) : V.fillTool;
         it.c = fillAlpha_;
         it.d = hseed(d.key);
+        it.drop = d.drop;
         it.residue = 0.42f;
         out.push_back(it);
     }
@@ -757,7 +770,7 @@ void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
             int gv[4][2], gn = 0;
             for (auto& c : gc)
                 if (c[1] >= 0) { gv[gn][0] = c[0]; gv[gn][1] = c[1]; gn++; }
-            addPiece(out, mix(activeId_, 0x6057), gv, gn, v2(o.x, o.y), 1.f, p.type, 1.f, true, 0.f, 0.f);
+            addPiece(out, mix(activeId_, 0x6057), gv, gn, v2(o.x, o.y), 1.f, p.type, 1.f, true, 0.f, 0.f, dropLoose());
         }
         // the piece: drawn as it will lie, outlined and coloured in, redrawn wherever it goes (its old place rubbed
         // out, a fading trail behind it)
@@ -775,7 +788,7 @@ void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
             const float dy = g.ghostY() == p.y ? 0.f : std::round((vis - (float)p.y) * 4.f) * 0.25f;
             const vec3 oh = cellPos(0.f, dy);
             fallFrom_ = out.size();
-            addPiece(out, mix(activeId_, 0x5C21), all, m, v2(oh.x, oh.y), 1.f, p.type, 1.f, false, 0.36f, 0.26f);
+            addPiece(out, mix(activeId_, 0x5C21), all, m, v2(oh.x, oh.y), 1.f, p.type, 1.f, false, 0.36f, 0.26f, dropLoose());
             fallTo_ = out.size();
             fallId_ = activeId_;
             fallX_ = p.x;
@@ -798,12 +811,12 @@ void NotepadWorld::buildDrawing(const Frame& f, std::vector<Item>& out) {
         float ox = anchor.x - (minx + maxx) * 0.5f, oy = anchor.y + (miny + maxy) * 0.5f;
         ox = std::floor(ox) + 0.5f;
         oy = std::floor(oy) + 0.5f;
-        addPiece(out, base, cells, 4, v2(ox, oy), 1.f, type, alpha, false, residue, residue);
+        addPiece(out, base, cells, 4, v2(ox, oy), 1.f, type, alpha, false, residue, residue, dropLoose());
     };
     if (g.holdType() >= 0)
         preview(tag('H', (uint64_t)g.holdType()), g.holdType(), layout::HOLD_CENTER, g.holdUsed() ? 0.4f : 1.f, 0.35f);
     for (int i = 0; i < 3; i++)
-        if (g.next(i) >= 0) preview(tag('N', (uint64_t)(i * 16 + g.next(i))), g.next(i), layout::nextCenter(i), i == 0 ? 1.f : 0.7f, 0.3f);
+        if (g.next(i) >= 0) preview(tag('N', (uint64_t)(i * 16 + g.next(i))), g.next(i), layout::nextCenter(i), i == 0 || dropLoose() > 0.5f ? 1.f : 0.7f, 0.3f);
 
     // ---- impact marks and crumbs
     for (const Transient& t : transients_) {
@@ -1111,16 +1124,18 @@ void NotepadWorld::emitCell(const Item& it, int age, bool residue, std::vector<M
     m.head[0] = 1.f;
     m.head[1] = (float)it.tool;
     m.head[2] = it.seed;
-    m.head[3] = it.c * it.alpha * (residue ? 0.6f : 1.f);
+    m.head[3] = it.c * it.alpha * (residue ? 0.6f : 1.f) * lerpf(1.f, 1.25f, it.drop); // (the drop's laid thicker)
     m.p[0] = it.x; m.p[1] = it.y; m.p[2] = h; m.p[3] = h;
     m.q[0] = (float)V.pattern[type];
     m.q[1] = V.angle[type] * PI / 180.f + (std::fmod(it.d, 1.f) - 0.5f) * 0.3f;
     m.q[2] = V.spacing[type] * s * calm;
-    m.q[3] = 0.075f * s;
-    const vec3 ink = inkOf(it.col);
+    const float bare = V.light ? 0.f : it.drop; // (the slate left bare round the drop's white pieces: emitOutline)
+    m.q[3] = lerpf(0.075f, 0.03f, bare) * s;
+    const vec3 ink = inkOf(it.drop >= 1.f ? fillColor(type, true) : it.col);
     m.c[0] = ink.x; m.c[1] = ink.y; m.c[2] = ink.z; m.c[3] = (float)it.i1;
-    m.e[0] = 1.f; m.e[1] = V.fillLw * (0.85f + 0.15f * weight_); m.e[2] = inset * 0.6f;
-    m.e[3] = V.light ? 0.f : 0.24f; // colour rubbed in under the hatching
+    m.f[2] = it.drop > 0.f && it.drop < 1.f ? 1.f + type + 0.9f * it.drop : 0.f; // (the hand on its way over it)
+    m.e[0] = 1.f; m.e[1] = V.fillLw * (0.85f + 0.15f * weight_); m.e[2] = inset * lerpf(0.6f, 0.95f, bare);
+    m.e[3] = V.light ? 0.f : lerpf(0.24f, 0.82f, it.drop); // colour rubbed in under the hatching (the drop's chalk covers)
     m.f[0] = eraseNow; m.f[1] = eraseSeedNow;
     out.push_back(m);
     if (it.i2 & 8) {
@@ -1218,7 +1233,9 @@ void NotepadWorld::emitOutline(const Item& it, int age, bool residue, std::vecto
         vec2 a = toWorld(sx + D[0] * (i0 - ov0) + N[0] * off, sy + D[1] * (i0 - ov0) + N[1] * off);
         vec2 b = toWorld(ex + D[0] * (i1 + ov1) + N[0] * off, ey + D[1] * (i1 + ov1) + N[1] * off);
         const float bow = r.range(-0.025f, 0.025f) * std::min(2.f, (float)q.length);
-        stroke(out, a, b, width, ink, it.alpha, it.tool, it.seed + k * 2.3f, wobble_ * (ghost ? 0.6f : 1.f), reveal, bow,
+        // (white chalk round white chalk: in the drop the bare slate between two pieces tells them apart)
+        const float alpha = it.alpha * (ghost || VARIANTS[variant_].light ? 1.f : 1.f - 0.92f * it.drop);
+        stroke(out, a, b, width, ink, alpha, it.tool, it.seed + k * 2.3f, wobble_ * (ghost ? 0.6f : 1.f), reveal, bow,
                firm ? 0.34f * s : ghost ? 0.17f * s : 0.f, false);
         if (firm) out.back().e[3] = 0.72f;
     }
@@ -1566,8 +1583,9 @@ void NotepadWorld::tick(const Frame& f, float since) {
             const Item& o = items_[ito->second];
             n.born = o.born;
             // a piece of the stack keeps the hand it was drawn with while it stays where it is (a change of section
-            // never redraws the stack; only the slow motion's blue pencil, coming or going, does)
-            if ((n.i2 & 16) && (o.i2 & 16) && !((n.i2 ^ o.i2) & 128) && sameShape(o, n)) {
+            // never redraws the stack; only the slow motion's blue pencil, coming or going, does,
+            // and the drop's colour, which leaves none in the pencil of a break)
+            if ((n.i2 & 16) && (o.i2 & 16) && !((n.i2 ^ o.i2) & 128) && !(n.drop > 0.5f && o.drop <= 0.5f) && sameShape(o, n)) {
                 n.col = o.col;
                 n.c = o.c;
                 n.alpha = o.alpha;
@@ -1605,6 +1623,9 @@ void NotepadWorld::drawMarks(const std::vector<Mark>& m, bool residue, vec2 smea
     set1f(progMark_, "uSmearLen", residue ? len(smear) * 1.3f + 0.05f : 0.f);
     set1f(progMark_, "uWorldFade", 1.f - saturate(bridge_.amount * 1.6f));
     set4f(progMark_, "uWipe", wipe_.x, wipe_.y, wipe_.z, wipe_.w);
+    vec3 drop[7];
+    for (int i = 0; i < 7; i++) drop[i] = inkOf(fillColor(i, true));
+    glUniform3fv(ugl::U(progMark_, "uDrop"), 7, &drop[0].x);
     set2f(progMark_, "uRes", (float)width_, (float)height_);
     const bool page = !residue && &m == &marks_;
     set2f(progMark_, "uSlide", page && fallTo_ > fallFrom_ ? (float)fallMarks_ : 1e9f, page ? slide_ : 0.f);
@@ -1653,7 +1674,7 @@ void NotepadWorld::render(const Frame& f, GLuint fbo) {
         kick_ = std::max(approach(kick_, 0.f, 4.f, dt), music.kick);
         slow_ = approach(slow_, slowOn_ ? 1.f : 0.f, 3.f, dt);
         dropHeld_ = std::max(0.f, dropHeld_ - dt);
-        for (Dying& d : dying_) d.t += dt * clearPace_; // real time, even in slow motion
+        for (Dying& d : dying_) { d.t += dt * clearPace_; d.drop = thrownAt(d.drop); } // real time, even in slow motion
         dying_.erase(std::remove_if(dying_.begin(), dying_.end(), [](const Dying& d) { return d.t > d.dur + 0.2f; }), dying_.end());
         transients_.erase(std::remove_if(transients_.begin(), transients_.end(),
                                          [&](const Transient& t) { return clock_ > t.until + 0.5f; }), transients_.end());
@@ -1683,8 +1704,9 @@ void NotepadWorld::render(const Frame& f, GLuint fbo) {
             h(game.holdType()); h(game.holdUsed()); h(game.next(0)); h(game.next(1)); h(game.next(2));
             for (int y = 0; y < Game::H; y++) {
                 h(std::lround(game.rowOffset(y)));
-                for (int x = 0; x < Game::W; x++) h(game.cell(x, y).type);
+                for (int x = 0; x < Game::W; x++) { h(game.cell(x, y).type); h(std::lround(dropAt(x, y) * 12.f)); }
             }
+            h(std::lround(dropLoose() * 12.f));
             h(game.over());
             if (s != sig_) { sig_ = s; dirty_ = true; }
         }

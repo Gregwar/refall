@@ -28,6 +28,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -42,7 +43,7 @@ private:
     int nextId_ = 1;
     CellLook lookOf(int id, float relX, float relY) const;
     void syncIds(const Game& g);
-    struct Fade { float x, y; int type; CellLook l; float t, delay; };
+    struct Fade { float x, y; int type; CellLook l; float t, delay, drop; }; // (drop: World::thrownAt)
     std::vector<Fade> clears_;   // cleared cells gouged away
     std::vector<Fade> outs_;     // game over: the stack inked over
 
@@ -86,9 +87,9 @@ private:
     std::vector<Inst> plantInst_, cells_;
     std::vector<Inst2> halos_, moteInst_;
     void buildBoard(const Game& g);
-    void addCell(float x, float y, float half, int type, const CellLook& l, float alpha, int kind, float prog);
+    void addCell(float x, float y, float half, int type, const CellLook& l, float alpha, int kind, float prog, float drop); // (drop: how far it has changed for the drop's color)
     void drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count);
-    vec3 pieceColor(int type) const;
+
 
     // ---- The HUD (its lettering: hudLine, the host letters it).
     void drawHud(const std::vector<HudText>& hud, const std::vector<HudRect>& panels);

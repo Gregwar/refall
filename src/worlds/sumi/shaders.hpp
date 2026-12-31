@@ -234,6 +234,7 @@ flat in vec4 vA, vB, vC, vD;
 out vec4 fragColor;
 uniform vec3 uVerm, uVermDark; // the accent (vermilion on the classic paper)
 uniform vec3 uPiece[7];          // the seven piece inks
+uniform vec3 uDrop[7];           // those of the song's drop
 uniform vec2 uWell;
 uniform float uPx; // world units per pixel
 uniform float uOnDark; // shown as light ink on lacquer (0 .. 1): the pale washes laid thicker, or they would be black on black
@@ -294,7 +295,8 @@ void main() {
     vec3 ink = SUMI;
 
     if (kind == 0 || kind == 1) {
-        // ---- blocks (0) and the ghost (1). vC: type, mask, wet, cell scale. vD: bleed age, dissolve, noise origin.
+        // ---- blocks (0) and the ghost (1). vC: type (+ 0.9 x how far it has changed for the drop's ink), mask, wet, cell
+        // scale. vD: bleed age, dissolve, noise origin.
         float sc = vC.w;
         vec2 q = l / sc;
         int mask = int(vC.y + 0.5);
@@ -302,7 +304,8 @@ void main() {
         if ((mask & 2) != 0 && q.x > 0.501) discard;
         if ((mask & 4) != 0 && q.y < -0.5) discard;
         if ((mask & 8) != 0 && q.y > 0.501) discard;
-        int type = int(vC.x + 0.5);
+        int type = int(vC.x);
+        float drop = min(fract(vC.x) / 0.9, 1.0);
         float wet = vC.z, age = vD.x, dis = vD.y;
         vec2 n = vD.zw + q;
         float px = uPx / sc;
@@ -314,7 +317,9 @@ void main() {
             float brk = smoothstep(0.25, 0.45, vnoise(n * 7.0 + seed));
             float lineD = 1.0 - smoothstep(0.022, 0.042, abs(d + 0.05));
             dens = mix(line * brk * 0.42 + aaStep(d, px) * 0.035, lineD * mix(0.55, 0.85, brk) + aaStep(d, px) * 0.15, uOnDark);
-            fragColor = inkOut(dens * alpha, mix(uInk, vec3(0.5), 0.45 * (1.0 - uOnDark)));
+            vec3 g = mix(uInk, vec3(0.5), 0.45 * (1.0 - uOnDark));
+            if (drop > 0.0) { g = mix(g, uDrop[type], drop); dens = min(dens * (1.0 + 0.5 * drop), 1.0); }
+            fragColor = inkOut(dens * alpha, g);
             return;
         }
         // dissolving (cleared rows): the ink spreads into water, softens and fades
@@ -328,6 +333,7 @@ void main() {
         float dryGap = smoothstep(0.66, 0.82, hair) * smoothstep(-0.16, -0.01, d) * (1.0 - wet);
         vec3 pc = uPiece[type];
         ink = pc;
+        float mark = 0.0; // (its hatching, its dots, its outline)
         if (type == 0) { // I: solid sumi
             dens = 0.88 + 0.10 * (mott - 0.5) + 0.10 * pool - 0.55 * dryGap;
         } else if (type == 1) { // O: dilute wash with a tide line
@@ -341,6 +347,7 @@ void main() {
             float line = smoothstep(lineW + 0.07, lineW - 0.02, abs(h - 0.5));
             float brk = smoothstep(0.18, 0.35, vnoise(vec2((n.x - n.y) * 4.0, (n.x + n.y) * 1.3) + seed));
             dens = mix(0.12, 0.36, uOnDark) + 0.06 * mott + 0.6 * pool2 + 0.72 * line * brk;
+            mark = line * brk;
         } else if (type == 4) { // Z: indigo wash
             dens = 0.70 + 0.20 * (mott - 0.5) + 0.28 * pool2 + 0.05 * hair;
         } else if (type == 5) { // J: stippled dots in a pale wash
@@ -348,10 +355,21 @@ void main() {
             float dd = length(g) / 3.0 + (vnoise(n * 9.0 + seed) - 0.5) * 0.02;
             float dt = smoothstep(0.075, 0.055, dd);
             dens = mix(0.10, 0.36, uOnDark) + 0.05 * mott + 0.55 * pool2 + 0.85 * dt;
+            mark = dt;
         } else { // L: brush outline, nearly blank inside
             float band = smoothstep(-0.19, -0.13, d);
             float brk = smoothstep(0.2, 0.4, vnoise(vec2(n.x * 5.0 + n.y * 5.0, seed)));
             dens = mix(0.07, 0.32, uOnDark) + 0.05 * mott + band * (0.86 - 0.3 * (1.0 - brk));
+            mark = band * (0.7 + 0.3 * brk);
+        }
+        // the drop: another ink floods the piece, soaking in from its edges behind a tide line; the brush's marks stay over it
+        if (drop > 0.0) {
+            float reach = clamp(0.35 + 0.5 * clamp(-d * 2.2, 0.0, 1.0) + 0.9 * (fbm3(n * 2.1 + seed * 1.7) - 0.5), 0.0, 1.0);
+            float f = drop >= 1.0 ? 1.0 : smoothstep(reach, reach + 0.14, drop * 1.14);
+            vec3 flood = uDrop[type] * (1.0 - 0.10 * pool2 + 0.10 * (mott - 0.5));
+            dens = mix(dens, 1.0 - 0.10 * dryGap, f);
+            ink = mix(ink, mix(flood, uInk, 0.88 * mark), f) * (1.0 - 0.9 * f * (1.0 - f));
+            pc = mix(pc, uDrop[type], f);
         }
         dens = clamp(dens, 0.0, 1.0) * (1.0 + 0.06 * wet);
         dens *= inside;

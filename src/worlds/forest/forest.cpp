@@ -820,7 +820,7 @@ void ForestWorld::onEvent(const GameEvent& ev, const Game& game) {
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             const CellLook l = id ? look_[c.y][c.x] : lookOf(nextId_ + 1000 + c.x, (float)c.x, 0.f);
-            clears_.push_back({p.x, p.y, c.type, l, 0.f, 0.f});
+            clears_.push_back({p.x, p.y, c.type, l, 0.f, 0.f, dropAt(c.x, c.y)});
         }
         if (ev.count >= 4) {
             quadGlow_ = 1.f;
@@ -872,7 +872,7 @@ void ForestWorld::onEvent(const GameEvent& ev, const Game& game) {
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
             const int id = ids_[c.y][c.x];
             const CellLook l = id ? look_[c.y][c.x] : lookOf(5000 + c.y * 10 + c.x, 0.f, 0.f);
-            outs_.push_back({p.x, p.y, c.type, l, 0.f, 0.25f + 0.07f * (c.y - top) + 0.1f * hashf((uint64_t)(c.x * 31 + c.y))});
+            outs_.push_back({p.x, p.y, c.type, l, 0.f, 0.25f + 0.07f * (c.y - top) + 0.1f * hashf((uint64_t)(c.x * 31 + c.y)), dropAt(c.x, c.y)});
         }
         std::memset(ids_, 0, sizeof(ids_));
         break;
@@ -885,13 +885,14 @@ void ForestWorld::onEvent(const GameEvent& ev, const Game& game) {
 // Geometry
 // =====================================================================================================
 
-vec3 ForestWorld::pieceColor(int type) const { return piece_[std::clamp(type, 0, 6)]; }
 
-void ForestWorld::addCell(float x, float y, float half, int type, const CellLook& l, float alpha, int kind, float prog) {
+void ForestWorld::addCell(float x, float y, float half, int type, const CellLook& l, float alpha, int kind, float prog, float drop) {
     if (alpha <= 0.003f) return;
-    const vec3 c = pieceColor(type);
+    type = std::clamp(type, 0, 6);
+    const bool turns = drop > 0.f && drop < 1.f; // (at the hit: the shader has both colors)
+    const vec3 c = blockColor(piece_[type], type, turns ? 0.f : drop);
     cells_.push_back({{x, y, half, (float)kind}, {l.nx, l.ny, l.seed, (float)std::clamp(type, 0, 6)}, {c.x, c.y, c.z, alpha},
-                      {prog, 0.f, 0.f, 0.f}});
+                      {prog, drop, turns ? 1.f + type : 0.f, 0.f}});
 }
 
 void ForestWorld::buildBoard(const Game& g) {
@@ -911,7 +912,7 @@ void ForestWorld::buildBoard(const Game& g) {
             for (auto& c : gc) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos((float)c[0], (float)c[1]);
-                addCell(w.x, w.y, 0.5f, p.type, pieceLook(gc, nextId_, c[0], c[1]), 1.f, 1, 0.f);
+                addCell(w.x, w.y, 0.5f, p.type, pieceLook(gc, nextId_, c[0], c[1]), 1.f, 1, 0.f, dropLoose());
             }
         }
     }
@@ -921,7 +922,7 @@ void ForestWorld::buildBoard(const Game& g) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            addCell(p.x, p.y, 0.5f, c.type, look_[y][x], layout::shownLit(p.y), 0, 0.f);
+            addCell(p.x, p.y, 0.5f, c.type, look_[y][x], layout::shownLit(p.y), 0, 0.f, dropAt(x, y));
         }
     // the falling piece: exactly a locked one at its place
     if (g.hasPiece() && !g.over()) {
@@ -931,7 +932,7 @@ void ForestWorld::buildBoard(const Game& g) {
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (auto& c : cells) {
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy); // (whole above the well too: it spawns there)
-            addCell(w.x, w.y, 0.5f, p.type, pieceLook(cells, nextId_, c[0], c[1]), 1.f, 0, 0.f);
+            addCell(w.x, w.y, 0.5f, p.type, pieceLook(cells, nextId_, c[0], c[1]), 1.f, 0, 0.f, dropLoose());
         }
     }
     // the previews
@@ -947,7 +948,7 @@ void ForestWorld::buildBoard(const Game& g) {
         }
         for (auto& c : cells) {
             const float ox = c[0] - (minx + maxx) * 0.5f, oy = c[1] - (miny + maxy) * 0.5f;
-            addCell(center.x + ox * sc, center.y - oy * sc, 0.5f * sc, type, pieceLook(cells, id, c[0], c[1]), alpha, 0, 0.f);
+            addCell(center.x + ox * sc, center.y - oy * sc, 0.5f * sc, type, pieceLook(cells, id, c[0], c[1]), alpha, 0, 0.f, dropLoose());
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.45f : 1.f,
@@ -1352,7 +1353,8 @@ void ForestWorld::render(const Frame& f, GLuint fbo) {
             }
         }
     }
-    for (Fade& c : clears_) c.t += dt * clearPace_;
+    for (Fade& c : clears_) { c.t += dt * clearPace_; c.drop = thrownAt(c.drop); }
+    for (Fade& o : outs_) o.drop = thrownAt(o.drop);
     clears_.erase(std::remove_if(clears_.begin(), clears_.end(), [](const Fade& c) { return c.t > CLEAR_T; }), clears_.end());
 
     // ---- Instances.
@@ -1380,11 +1382,11 @@ void ForestWorld::render(const Frame& f, GLuint fbo) {
         halos_.push_back({{c.x, c.y, hr, hl}, {p.colMix, 0.f, 0.f, 1.f}});
     }
     if (!bare_) { // the world alone: no blocks, nothing cleared or inked over
-        for (const Fade& c : clears_) addCell(c.x, c.y, 0.5f, c.type, c.l, 1.f, 2, saturate(c.t / CLEAR_T));
+        for (const Fade& c : clears_) addCell(c.x, c.y, 0.5f, c.type, c.l, 1.f, 2, saturate(c.t / CLEAR_T), c.drop);
         if (overT_ >= 0.f)
             for (const Fade& o : outs_) {
                 const float t = saturate((overT_ - o.delay) / OUT_T);
-                addCell(o.x, o.y, 0.5f, o.type, o.l, layout::shownLit(o.y), 3, t);
+                addCell(o.x, o.y, 0.5f, o.type, o.l, layout::shownLit(o.y), 3, t, o.drop);
             }
         buildBoard(game);
     }
@@ -1612,6 +1614,9 @@ void ForestWorld::render(const Frame& f, GLuint fbo) {
     set1f(progPiece_, "uBridge", smoothstepf(0.f, 1.f, saturate(bridge_.amount)));
     set1f(progPiece_, "uFade", saturate(f.fade));
     set1f(progPiece_, "uDim", dimT_);
+    vec3 to[7];
+    for (int i = 0; i < 7; i++) to[i] = blockColor(piece_[i], i, 1.f);
+    glUniform3fv(ugl::U(progPiece_, "uDrop"), 7, &to[0].x);
     drawInst(progPiece_, pieceVao_, pieceVbo_, cells_.data(), cells_.size() * sizeof(Inst), cells_.size());
     drawHud(f.hud, f.panels);
     glDisable(GL_BLEND);

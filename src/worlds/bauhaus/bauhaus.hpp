@@ -25,6 +25,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -82,9 +83,9 @@ private:
     int ids_[22][10] = {};
     int nextId_ = 1;
     void syncIds(const Game& g);
-    struct Wipe { float y; int type[10], mask[10]; float t, delay, dir; };
+    struct Wipe { float y; int type[10], mask[10]; float t, delay, dir, drop[10]; }; // (drop: World::thrownAt)
     std::vector<Wipe> wipes_;
-    vec3 pieceColor(int type) const;
+    vec3 pieceColor(int type, float drop) const; // (drop: how far it has changed for the drop's color)
     void drawCell(float x, float y, float half, int mask, const vec3& c, float a, float round = 0.f,
                   const float* clip = nullptr);
     void drawBoard(const Game& g);

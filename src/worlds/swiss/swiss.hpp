@@ -27,6 +27,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
     HudInk hudInk(const HudText& h) override;
 
@@ -49,9 +50,10 @@ private:
     struct Pose { vec3 eye, look; float fov = 38.f; };
     // A coach: its paint (a row's ten cells), how far behind the engine it runs; `join` counts up from the clear that sent it: it
     // flies from the well to its place in the train, drops on the rails at JOIN_S.
-    struct Coach { float a = 0.f, b = 0.f, off = 0.f, join = 99.f, side = 1.f, y = 0.f; };
+    // (drop: how much of the drop's colors its paint has, World::thrownAt)
+    struct Coach { float a = 0.f, b = 0.f, off = 0.f, join = 99.f, side = 1.f, y = 0.f, drop = 0.f; };
     struct Puff { vec3 p, v; float t, size; };
-    struct Balloon { float a, b; vec3 at; float t; };
+    struct Balloon { float a, b; vec3 at; float t, drop; };
     static constexpr float JOIN_S = 1.35f;
     std::vector<Coach> coaches_;
     std::vector<Puff> puffs_;
@@ -119,12 +121,12 @@ private:
     int ids_[22][10] = {};
     int nextId_ = 1;
     void syncIds(const Game& g);
-    struct Wipe { float y; int type[10], mask[10]; float t, delay, dir; };
+    struct Wipe { float y; int type[10], mask[10]; float t, delay, dir, drop[10]; };
     std::vector<Wipe> wipes_;
-    vec3 pieceColor(int type) const;
+    vec3 pieceColor(int type, float drop = 0.f) const; // (drop: how far it has changed for the drop's color)
     void drawCell(float x, float y, float half, int mask, const vec3& c, float a, bool snap = true);
     void drawRule(float x, float y, float half, int mask, float in, float th, const vec3& c, float a);
-    void drawPiece(float x, float y, float half, int mask, int type, float a);
+    void drawPiece(float x, float y, float half, int mask, int type, float drop, float a);
     float toInk_ = 0.f;              // the bridge: the pieces in its ink
     void drawBoard(const Game& g);
 

@@ -59,7 +59,7 @@ void main() {
 // ---------------------------------------------------------------- the glass (a cell each, its piece one form)
 //   a0: center, size, alpha    a1: color, kind (0 glass, 1 ghost)    a2: the cell in its piece, the piece's half size
 //   a3: the neighbours of its piece (sides, corners), a lock's glint (a cleared cell: 1, one of four rows),
-//       how far a cleared cell has gone (0..1)
+//       how far a cleared cell has gone (0..1), its type + 1 + 0.9 x how far it has changed for the drop's color (else 0)
 inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aA0;
@@ -95,6 +95,7 @@ uniform vec4 uPlain;           // the bridge's ink, how much
 uniform vec2 uInner;           // the light that lives in the glass: how much, its clock
 uniform sampler2D uLight;      // the drop's light, seen through the glass: how much, a pixel of the screen
 uniform vec3 uThrough;
+uniform vec3 uDrop[7];         // the drop's glasses
 bool has(int m, int b) { return (m & b) != 0; }
 void near(inout float d, inout vec2 n, float e, vec2 m) { if (e < d) { d = e; n = m; } }
 float outline(vec2 q, int m, float g, float cut, out vec2 n) {
@@ -118,7 +119,17 @@ void main() {
     vec2 n; float d = outline(vQ, m, 0.03, 0.07, n);
     float cov = smoothstep(-px * 0.5, px * 0.5, d) * vA0.w;
     if (cov <= 0.0) discard;
-    vec3 tint = vA1.rgb;
+    vec3 tint = vA1.rgb, split = vec3(0.0);
+    float drop = min(fract(vA3.w) / 0.9, 1.0);
+    if (drop > 0.0) { // the drop's color: a beam goes through the piece from its upper corner, parted into its colors
+        vec3 to = uDrop[int(vA3.w) - 1];
+        if (drop < 0.99) {
+            float s = dot(vA2.xy + vQ, vec2(0.8, -0.6)) / max(dot(vA2.zw, vec2(0.8, 0.6)), 0.5), at = drop * 2.5 - 1.25;
+            to = mix(to, tint, smoothstep(at - 0.06, at + 0.06, s));
+            split = exp(-pow((s - at + vec3(0.13, 0.0, -0.13)) * 9.0, vec3(2.0)));
+        }
+        tint = to;
+    }
     if (vA1.w > 0.5) { // the ghost: a hairline
         float line = 1.0 - smoothstep(px * 1.0, px * 1.9, d);
         vec3 c = mix(tint, uPlain.rgb, uPlain.a) * (0.42 * line);
@@ -132,7 +143,7 @@ void main() {
     vec3 pale = mix(tint, vec3(1.0), 0.42);
     // clear glass: a deep body, its color gathered along its edges and low in it
     float in_ = exp(-d / 0.16);
-    float body = 0.27 + 0.36 * smoothstep(-0.9, 1.0, u) + 0.24 * in_;
+    float body = 0.27 + 0.36 * smoothstep(-0.9, 1.0, u) + 0.24 * in_ + 0.20 * drop; // (in the drop, more light in it)
     vec3 c = mix(pow(tint, vec3(1.45)), tint, min(body * 1.3, 1.0)) * (body + lit * (0.34 + 0.20 * in_));
     // a fine bevel: four flat facets
     float bw = 0.095;
@@ -151,6 +162,7 @@ void main() {
         c += mix(tint, pale, 0.35 * s / (s + 0.6)) * (uThrough.x * s / (s + 0.7));
     }
     if (vA3.z <= 0.0) c += pale * vA3.y;
+    c += split * 0.55;
     c = mix(c, uPlain.rgb * (0.55 + 0.45 * bev), uPlain.a);
     float a = 1.0;
     if (vA3.z > 0.0) {

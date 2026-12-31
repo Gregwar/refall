@@ -21,6 +21,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
@@ -62,9 +63,9 @@ private:
     int chartSpot(int side, float delay);
 
     // ---- Light sinking from a cleared row to the spot it maps; the contact of a hard drop.
-    struct Mote { vec2 p0, p1, p; float t = 0, life = 1.4f, delay = 0, size = 0.18f, peak = 1.f, stretch = 1.f; vec3 col; bool glint = false; bool world = false; vec3 target; };
+    struct Mote { vec2 p0, p1, p; float t = 0, life = 1.4f, delay = 0, size = 0.18f, peak = 1.f, stretch = 1.f; vec3 col; bool glint = false; bool world = false; vec3 target; int type = -1; float drop = 0.f; }; // (type: a block's light, `drop`: how much of the drop's color it has, World::thrownAt)
     std::vector<Mote> motes_;
-    struct Sink { float x, y; vec3 col; float t, dur, delay; int kind; };
+    struct Sink { float x, y; int type; float drop, t, dur, delay; int kind; };
     std::vector<Sink> sinks_;
 
     // ---- Each block's bubbles keep their own seed for its whole life: handed over from the falling piece when it
@@ -87,7 +88,8 @@ private:
     std::vector<Inst> cells_;
     std::vector<MoteInst> moteInst_;
     void buildBoard(const Game& g);
-    void addCell(float x, float y, float half, int kind, const vec3& col, float alpha, float flash, float prog, float seed = 0.f);
+    // (drop: how far it has changed for the drop's color)
+    void addCell(float x, float y, float half, int kind, int type, float drop, float alpha, float flash, float prog, float seed = 0.f);
     void drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count);
 
     // ---- The HUD (its lettering: hudLine, the host letters it).

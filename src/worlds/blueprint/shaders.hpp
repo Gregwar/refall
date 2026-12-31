@@ -192,7 +192,7 @@ inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, mask
 layout(location = 2) in vec4 aB; // tint rgb, alpha
-layout(location = 3) in vec4 aC; // kind, hatch style, hatch alpha, erase 0..1
+layout(location = 3) in vec4 aC; // kind, type (its hatch style; + 0.9 x how far it has changed for the drop's color), hatch alpha, erase 0..1
 layout(location = 4) in vec4 aD; // line rgb, hatch front (board y: hatching drawn below it)
 uniform mat4 uVP;
 out vec2 vLocal;
@@ -222,6 +222,7 @@ uniform float uLineW, uHatchW, uSpacing, uPxPerUnit;
 uniform vec3 uPaper;
 uniform float uBridge;
 uniform vec3 uBridgeInk;
+uniform vec3 uDrop[7]; // the drop's colors
 
 bool has(int m, int b) { return ((m >> b) & 1) != 0; }
 // Signed distance (cell units) to the outline of the part the cell belongs to: its neighbors of the same piece
@@ -274,7 +275,13 @@ float hatch(int style, vec2 w) {
 void main() {
     float pxL = length(fwidth(vLocal)) * 0.7071; // cell units per pixel
     float aa = max(pxL, 1e-4);
-    vec3 tint = mix(vB.rgb, uBridgeInk, uBridge);
+    float drop = min(fract(vC.y) / 0.9, 1.0);
+    vec3 tint = vB.rgb;
+    if (drop > 0.0) { // another ink laid over it in strokes at 45 degrees, wider and wider
+        float u = abs(fract((vWorld.x + vWorld.y) * 1.6) - 0.5) * 2.0, w = max(fwidth(vWorld.x) * 3.2, 1e-4);
+        tint = mix(tint, uDrop[int(vC.y)], drop >= 1.0 ? 1.0 : smoothstep(1.0 - w, 1.0 + w, 1.0 + drop * (1.0 + 2.0 * w) - w - u));
+    }
+    tint = mix(tint, uBridgeInk, uBridge);
     vec3 lineC = mix(vD.rgb, uBridgeInk, uBridge);
     int mk = int(vA.w + 0.5);
     // each cell paints only its own square toward its neighbors of the same part (no overlap: no seams)
@@ -288,7 +295,7 @@ void main() {
     float inside = 1.0 - smoothstep(-aa, aa * 0.5, sd);
     float lw = uLineW * aa;
     float edge = 1.0 - smoothstep(lw * 0.5, lw * 0.5 + aa, abs(sd + lw * 0.5 + aa * 0.5));
-    float h = hatch(int(vC.y + 0.5), vWorld) * (1.0 - smoothstep(-lw * 2.0, -lw, sd));
+    float h = hatch(int(vC.y), vWorld) * (1.0 - smoothstep(-lw * 2.0, -lw, sd));
     // the hatching is drawn up from the impact: only below the front
     float front = vD.w;
     h *= smoothstep(front + 0.04, front - 0.04, vWorld.y);
@@ -303,7 +310,7 @@ void main() {
     float side = clamp(0.5 - sd * 1.1, 0.0, 1.0);
     vec3 fill = mix(tint * (0.86 + 0.14 * side), mix(uPaper, uBridgeInk, 0.25), uBridge);
     // (a little deeper than the tint, its colour kept)
-    fill = mix(max(mix(vec3(dot(fill, vec3(0.299, 0.587, 0.114))), fill, 1.18), 0.0) * 0.78, fill, uBridge);
+    fill = mix(max(mix(vec3(dot(fill, vec3(0.299, 0.587, 0.114))), fill, 1.18), 0.0) * mix(0.78, 0.97, drop), fill, uBridge);
     vec3 body = mix(fill, fill * mix(0.62, 0.52, uBridge), ha * 0.62);
     float a = inside * vB.a * keep;
     frag = vec4(mix(body, lineC, edge) * a, a);

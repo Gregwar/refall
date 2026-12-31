@@ -29,6 +29,7 @@ public:
     void render(const Frame& f, GLuint fbo) override;
     TransitionHints hints() const override;
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
     HudInk hudInk(const HudText& h) override;
     int variant() const override { return variant_; }
@@ -94,8 +95,10 @@ private:
     int32_t ids_[22][10] = {};
     void buildWell();
     void buildBoard(const Game& g);
-    void cell(float x, float y, float z, float sc, int mask, bool square, const vec3& col);
-    struct Folding { float x, y; int type, mask; bool square; float t, delay; }; // a cell folding away (game over)
+    void cell(float x, float y, float z, float sc, int mask, bool square, const vec3& col, const vec3& to = vec3(0.f), float turned = 0.f); // (to, turned: folded over to another paper, facet by facet)
+    // A piece's cell in its paper, and in the drop's as far as it has changed (tone: what is done to its color)
+    void pieceCell(float x, float y, float z, float sc, int mask, int type, bool square, float drop, const std::function<vec3(const vec3&)>& tone);
+    struct Folding { float x, y; int type, mask; bool square; float t, delay, drop; }; // a cell folding away (game over)
     std::vector<Folding> folding_;
 
     // ---- The cranes: one a cleared row, on their threads for the rest of the song.
@@ -116,6 +119,7 @@ private:
         float leaveT = 0.f;
         vec2 vel;
         bool quad = false;
+        float drop = 0.f;        // how much of the drop's papers it has (World::thrownAt)
     };
     std::vector<Slot> slots_;
     std::vector<Strand> strands_;
@@ -124,7 +128,7 @@ private:
     bool flownOff_ = false, prefilled_ = false;
     void planSlots();
     int takeSlot(float side);
-    void addCrane(float rowY, const int* strip, int color, bool quad);
+    void addCrane(float rowY, const int* strip, int color, bool quad, float drop = 0.f);
     void flockAway();
     vec2 sway(int strand, float y) const;
     void updateCranes(const MusicState& m, float dt, float wdt, bool paused);
@@ -150,6 +154,7 @@ private:
     // ---- Song, staging.
     int variant_ = 0;
     vec3 paper(int i) const; // 0..6 a piece's, 7 the accent
+    vec3 paper(int i, float drop) const { return i < 7 ? blockColor(paper(i), i, drop) : paper(i); } // (drop: how far it has changed for the drop's)
     bool hasLevel_ = false;
     int level_ = 1;
     float lv_ = 1.f, lvFrom_ = 1.f, lvTo_ = 1.f, lvT_ = 1.f, lvDur_ = 1.f;

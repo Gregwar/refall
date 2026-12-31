@@ -180,6 +180,7 @@ uniform float uResidue;   // 1: a ghost written into the residue
 uniform vec2 uSmear;      // the eraser's drag (board units)
 uniform float uWorldFade; // the world's marks fade during a bridge
 uniform vec2 uRes;        // the target's size (pixels)
+uniform vec3 uDrop[7];    // the inks of the song's drop
 
 float tooth(vec2 p) { return 0.55 * vnoise(p * 29.0) + 0.3 * vnoise(p * 71.0 + 11.0) + 0.15 * hash21(floor(p / uPx)); }
 
@@ -212,6 +213,7 @@ void main() {
     float cov = 0.0;
     float along = 0.0;
     float edge = 0.4;
+    vec3 ink = vC.rgb;
     float aa = uPx * (0.8 + uResidue * 0.7);
     if (kind < 0.5) {
         // ---- a stroke
@@ -267,6 +269,11 @@ void main() {
         float ry1 = (m & 8) != 0 ? step(0.0, dy1) : smoothstep(-aa, aa, dy1);
         float region = rx0 * rx1 * ry0 * ry1;
         if (region <= 0.0) discard;
+        // the drop: the hand goes over it in another colour, across from one side
+        if (vF.z > 0.5) {
+            float span = (abs(ca) + abs(sa)) * max(h.x, h.y) * 1.05;
+            if (((-sa * r.x + ca * r.y + lj) / span) * 0.5 + 0.5 < fract(vF.z) / 0.9) ink = uDrop[int(vF.z) - 1];
+        }
         // drawn so far: the strokes go across from one side
         if (vE.x < 0.999) {
             float span = (abs(ca) + abs(sa)) * max(h.x, h.y) * 1.05;
@@ -335,7 +342,7 @@ void main() {
     if (world) A *= uWorldFade;
     A *= wipeAt(vec2(gl_FragCoord.x / uRes.x * uWipe.w, gl_FragCoord.y / uRes.y)).x;
     if (A <= 0.002) discard;
-    frag = vec4(mix(vec3(1.0), vC.rgb, A), world ? 0.0 : A);
+    frag = vec4(mix(vec3(1.0), ink, A), world ? 0.0 : A);
 }
 )";
 

@@ -597,7 +597,7 @@ void BlueprintWorld::onEvent(const GameEvent& ev, const Game& game) {
                     if (ids_[ny][nx] == id) m |= 1 << i;
                 }
             }
-            fading_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f});
+            fading_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), m, 0.f, dropAt(c.x, c.y)});
         }
         {
             int nb[Game::H][Game::W] = {};
@@ -627,10 +627,12 @@ void BlueprintWorld::onEvent(const GameEvent& ev, const Game& game) {
 // Pieces
 // =====================================================================================================
 
-void BlueprintWorld::cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int kind, int style,
+void BlueprintWorld::cell(float x, float y, float half, int mask, int type, float drop, float alpha, int kind,
                              float hatchA, float erase, const vec3& line, float front) {
     if (alpha <= 0.003f) return;
-    cells_.push_back({{x, y, half, (float)mask}, {tint.x, tint.y, tint.z, alpha}, {(float)kind, (float)style, hatchA, erase},
+    type = std::clamp(type, 0, 6);
+    const vec3& tint = pal_.piece[type];
+    cells_.push_back({{x, y, half, (float)mask}, {tint.x, tint.y, tint.z, alpha}, {(float)kind, (float)type + 0.9f * drop, hatchA, erase},
                       {line.x, line.y, line.z, front}});
 }
 
@@ -710,7 +712,7 @@ void BlueprintWorld::buildGhost(const int (&cells)[4][2], const vec3& color, flo
 }
 
 void BlueprintWorld::buildBoard(const Game& g) {
-    auto tintOf = [&](int t) { return pal_.piece[std::clamp(t, 0, 6)]; };
+
     const vec3 edge = pal_.outline;
     auto maskOf = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
@@ -734,8 +736,10 @@ void BlueprintWorld::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - off);
             float front = 1e4f;
             float h = 1.f;
+            const float drop = dropAt(x, y); // (in the song's drop it lies as it fell, nothing drawn again)
             for (const LockFx& l : lockFx_)
                 if (l.id != ids_[y][x]) continue;
+                else if (drop > 0.5f) break;
                 else if (l.dropped) front = lerpf(l.minY - 0.55f, l.maxY + 0.6f, smoothstepf(0.f, 0.26f, l.t));
                 else h = lerpf(0.5f, 1.f, smoothstepf(0.f, 0.3f, l.t)); // from the falling part's
             float alpha = layout::shown(p.y);
@@ -746,11 +750,11 @@ void BlueprintWorld::buildBoard(const Game& g) {
                 h *= 1.f - k;
                 alpha *= 1.f - 0.55f * k;
             }
-            cell(p.x, p.y, 0.5f, maskOf(x, y, same), tintOf(c.type), alpha, 0, c.type, h, 0.f, edge, front);
+            cell(p.x, p.y, 0.5f, maskOf(x, y, same), c.type, drop, alpha, 0, h, 0.f, edge, front);
         }
     // rows being rubbed out (real time)
     for (const Fading& f : fading_)
-        cell(f.x, f.y, 0.5f, f.mask, tintOf(f.type), 1.f, 0, f.type, 1.f, saturate(f.t / 0.36f), edge, 1e4f);
+        cell(f.x, f.y, 0.5f, f.mask, f.type, f.drop, 1.f, 0, 1.f, saturate(f.t / 0.36f), edge, 1e4f);
     // the ghost (a hidden line) and the falling part (its hatching lighter until it lands)
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -772,7 +776,7 @@ void BlueprintWorld::buildBoard(const Game& g) {
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), tintOf(p.type), 1.f, 0, p.type, 0.5f, 0.f, edge, 1e4f);
+            cell(w.x, w.y, 0.5f, maskOf(c[0], c[1], inPiece), p.type, dropLoose(), 1.f, 0, lerpf(0.5f, 1.f, dropLoose()), 0.f, edge, 1e4f);
         }
     }
     // previews
@@ -793,7 +797,7 @@ void BlueprintWorld::buildBoard(const Game& g) {
         };
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), tintOf(type), alpha, 0, type, 1.f, 0.f, edge, 1e4f);
+            cell(px, py, 0.5f * sc, maskOf(c[0], c[1], inPiece), type, dropLoose(), alpha, 0, 1.f, 0.f, edge, 1e4f);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -1018,7 +1022,7 @@ void BlueprintWorld::render(const Frame& f, GLuint fbo) {
     }
     for (auto& l : lockFx_) l.t += dt;
     lockFx_.erase(std::remove_if(lockFx_.begin(), lockFx_.end(), [](const LockFx& l) { return l.t > 0.5f; }), lockFx_.end());
-    for (auto& fd : fading_) fd.t += dt * clearPace_; // a clear runs in real time, even in slow motion
+    for (auto& fd : fading_) { fd.t += dt * clearPace_; fd.drop = thrownAt(fd.drop); } // a clear runs in real time, even in slow motion
     fading_.erase(std::remove_if(fading_.begin(), fading_.end(), [](const Fading& x) { return x.t > 0.36f; }), fading_.end());
     revT_ += dt;
     cloudT_ += dt;
@@ -1127,6 +1131,9 @@ void BlueprintWorld::render(const Frame& f, GLuint fbo) {
         glUseProgram(progCell_);
         setMat(progCell_, "uVP", vp_);
         set1f(progCell_, "uLineW", cellLineW());
+        vec3 to[7];
+        for (int i = 0; i < 7; i++) to[i] = blockColor(pal_.piece[i], i, 1.f);
+        glUniform3fv(ugl::U(progCell_, "uDrop"), 7, &to[0].x);
         set1f(progCell_, "uHatchW", std::max(0.8f, 1.25f * s));
         set1f(progCell_, "uSpacing", 0.2f);
         set1f(progCell_, "uPxPerUnit", pxPerUnit_);

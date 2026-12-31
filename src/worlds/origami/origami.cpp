@@ -462,16 +462,21 @@ void OrigamiWorld::buildWell() {
 
 // A cell of a piece. A piece is one sheet folded on its straight skeleton: ridges through its cells' middles, mitred at
 // the ends and the turns, valleys in the inner corners, its edges folded down.
-void OrigamiWorld::cell(float x, float y, float z, float sc, int m, bool square, const vec3& col) {
+void OrigamiWorld::cell(float x, float y, float z, float sc, int m, bool square, const vec3& own, const vec3& to, float turned) {
     const float up = 0.55f * sc;
+    vec3 col = own;
     const int nb[4] = {(m >> 1) & 1, (m >> 3) & 1, m & 1, (m >> 2) & 1}; // right, up, left, down
     const float dx[4] = {1, 0, -1, 0}, dy[4] = {0, 1, 0, -1};
-    const Pt C{vec3(x, y, z + up * 0.5f), col};
+    Pt C{vec3(x, y, z + up * 0.5f), col};
     const vec3 down(0, 0, -0.3f * sc);
     for (int i = 0; i < 4; i++) {
-        const Pt mid{vec3(x + dx[i] * 0.5f * sc, y + dy[i] * 0.5f * sc, z + (nb[i] ? up * 0.5f : 0.f)), col};
+        Pt mid{vec3(x + dx[i] * 0.5f * sc, y + dy[i] * 0.5f * sc, z + (nb[i] ? up * 0.5f : 0.f)), col};
         for (int s = -1; s <= 1; s += 2) {
             const int j = (i + s + 4) % 4;
+            if (turned > 0.f) { // the drop: its eight facets turn over one after the other, round the cell
+                const float k = saturate(turned * 11.f - ((4 - i) % 4 * 2 + (s < 0 ? 1 : 0)));
+                C.c = mid.c = col = lerp(own, to, k);
+            }
             const bool centre = square && nb[i] && nb[j];
             const Pt cor{vec3(x + (dx[i] + dx[j]) * 0.5f * sc, y + (dy[i] + dy[j]) * 0.5f * sc, z + (centre ? up : 0.f)), col};
             const bool side = nb[i] && !nb[j]; // (along the ridge: the edge is on its other side)
@@ -484,6 +489,11 @@ void OrigamiWorld::cell(float x, float y, float z, float sc, int m, bool square,
             }
         }
     }
+}
+
+void OrigamiWorld::pieceCell(float x, float y, float z, float sc, int m, int type, bool square, float drop, const std::function<vec3(const vec3&)>& tone) {
+    if (drop <= 0.f || drop >= 1.f) cell(x, y, z, sc, m, square, tone(paper(type, drop)));
+    else cell(x, y, z, sc, m, square, tone(paper(type)), tone(paper(type, 1.f)), drop);
 }
 
 namespace {
@@ -515,7 +525,7 @@ void OrigamiWorld::buildBoard(const Game& g) {
         if (gp.y > g.piece().y) {
             int c[4][2];
             g.pieceCells(gp, c);
-            const vec3 col = paper(gp.type), well = lin(D.well);
+            const vec3 col = paper(gp.type, dropLoose()), well = lin(D.well);
             const vec3 line = mixs(col, vec3(1.f), 0.45f), fill = lerp(well, col, 0.13f);
             for (auto& q : c) {
                 if (q[1] < 0) continue;
@@ -544,14 +554,14 @@ void OrigamiWorld::buildBoard(const Game& g) {
             };
             const vec3 p = layout::cellPos((float)x, y - off);
             const int m = (same(x - 1, y) ? 1 : 0) | (same(x + 1, y) ? 2 : 0) | (same(x, y + 1) ? 4 : 0) | (same(x, y - 1) ? 8 : 0);
-            cell(p.x, p.y, REST, 1.f, m, c.type == O, layout::over(paper(c.type), p.y));
+            pieceCell(p.x, p.y, REST, 1.f, m, c.type, c.type == O, dropAt(x, y), [&](const vec3& q) { return layout::over(q, p.y); });
         }
     // game over: the cells fold away toward their lower edge, the paper's back turning up
     for (const Folding& u : folding_) {
         const float k = saturate((u.t - u.delay) / 0.42f);
         if (k >= 1.f) continue;
         const size_t at = board_.size();
-        cell(u.x, u.y, REST, 1.f, u.mask, u.square, mixs(layout::over(paper(u.type), u.y), lin(D.core), 0.7f * ease(0.2f, 1.f, k)));
+        cell(u.x, u.y, REST, 1.f, u.mask, u.square, mixs(layout::over(paper(u.type, u.drop), u.y), lin(D.core), 0.7f * ease(0.2f, 1.f, k)));
         const float a = 0.5f * PI * ease(0.f, 1.f, k), ca = std::cos(a), sa = std::sin(a), y0 = u.y - 0.5f, z0 = REST - 0.3f;
         for (size_t i = at; i < board_.size(); i++) {
             Vtx& v = board_[i];
@@ -570,7 +580,7 @@ void OrigamiWorld::buildBoard(const Game& g) {
         for (auto& q : c) {
             if (q[1] < 0) continue;
             const vec3 w = layout::cellPos(q[0] + dx, q[1] + dy);
-            cell(w.x, w.y, lerpf(-0.02f, REST, g.lockProgress() * 0.5f), 1.f, maskIn(c, q[0], q[1]), p.type == O, paper(p.type));
+            pieceCell(w.x, w.y, lerpf(-0.02f, REST, g.lockProgress() * 0.5f), 1.f, maskIn(c, q[0], q[1]), p.type, p.type == O, dropLoose(), [](const vec3& q) { return q; });
         }
     }
     auto preview = [&](int type, const vec3& at, float sc, float a) {
@@ -583,9 +593,9 @@ void OrigamiWorld::buildBoard(const Game& g) {
             x0 = std::min(x0, (float)q[0]); x1 = std::max(x1, (float)q[0]);
             y0 = std::min(y0, (float)q[1]); y1 = std::max(y1, (float)q[1]);
         }
-        const vec3 col = a < 1.f ? mixs(lin(D.haze), paper(type), a) : paper(type);
         for (auto& q : c)
-            cell(at.x + (q[0] - (x0 + x1) * 0.5f) * sc, at.y - (q[1] - (y0 + y1) * 0.5f) * sc, 0.f, sc, maskIn(c, q[0], q[1]), isSquare(c), col);
+            pieceCell(at.x + (q[0] - (x0 + x1) * 0.5f) * sc, at.y - (q[1] - (y0 + y1) * 0.5f) * sc, 0.f, sc, maskIn(c, q[0], q[1]), type, isSquare(c), dropLoose(),
+                      [&](const vec3& q) { return a < 1.f ? mixs(lin(D.haze), q, a) : q; });
     };
     preview(g.holdType(), layout::HOLD_CENTER, layout::previewScale(0), g.holdUsed() ? 0.45f : 1.f);
     for (int i = 0; i < 3; i++) preview(g.next(i), layout::nextCenter(i), layout::previewScale(i), 1.f);
@@ -652,7 +662,7 @@ int OrigamiWorld::takeSlot(float side) {
     return -1;
 }
 
-void OrigamiWorld::addCrane(float rowY, const int* strip, int color, bool quad) {
+void OrigamiWorld::addCrane(float rowY, const int* strip, int color, bool quad, float drop) {
     // the rows leave by one wall, then the other
     float side = -lastSide_;
     const int s = takeSlot(side);
@@ -661,6 +671,7 @@ void OrigamiWorld::addCrane(float rowY, const int* strip, int color, bool quad) 
     c.slot = s;
     c.color = color;
     c.quad = quad;
+    c.drop = drop;
     std::copy(strip, strip + 10, c.strip);
     c.rowY = rowY;
     c.side = side;
@@ -723,6 +734,7 @@ void OrigamiWorld::updateCranes(const MusicState& m, float dt, float wdt, bool p
     }
     for (Crane& c : cranes_) {
         const vec2 was = c.at;
+        if (c.age < HOME) c.drop = thrownAt(c.drop); // (on its thread, it keeps the paper it came in)
         c.age += c.age < FOLDS[6] ? (paused ? 0.f : c.age < SLIDE ? dt * clearPace_ : dt) : wdt;
         c.wing += wdt;
         float yawTo = c.yaw, rollTo = 0.f;
@@ -814,7 +826,7 @@ void OrigamiWorld::drawCrane(Mesh& o, vec2 at, float z, float scale, const Rot& 
 // off over the water, opened in one pull into a square of the same area.
 void OrigamiWorld::buildStrip(const Crane& c) {
     const float t = c.age;
-    const vec3 target = paper(c.color);
+    const vec3 target = paper(c.color, c.drop);
     if (t < CARRIED) {
         const float s = 10.f * ease(0.f, SLIDE, t), press = ease(SLIDE * 0.7f, SLIDE + 0.25f, t);
         float th[10], total = 0.f;
@@ -837,7 +849,7 @@ void OrigamiWorld::buildStrip(const Crane& c) {
             const bool up = k & 1;
             auto P = [&](float lx, float y, float z) {
                 Pt q;
-                q.c = mixs(paper(c.strip[col]), target, hue);
+                q.c = mixs(paper(c.strip[col], c.drop), target, hue);
                 q.ao = z > 0.1f ? 1.f : 0.75f;
                 if (inside) {
                     const float X = 5.f + s - 10.f + (lx + total * 0.5f); // still flat in the well, out from under its lip
@@ -877,7 +889,7 @@ void OrigamiWorld::buildCranes(const MusicState& m) {
             if (!bare_) buildStrip(c);
             continue;
         }
-        const vec3 front = c.quad ? paper(7) : paper(c.color), back = mixs(front, lin(D.core), 0.82f);
+        const vec3 front = c.quad ? paper(7) : paper(c.color, c.drop), back = mixs(front, lin(D.core), 0.82f);
         if (c.age < FOLDS[6] && !c.leaving) {
             const float F = foldAt(c.age), up = ease(0.15f, 1.f, F);
             // the open square faces us; its middle rises as it closes, and the model stands up
@@ -1057,7 +1069,7 @@ void OrigamiWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (int y = Game::H - 1; y >= 0; y--) {
             if (!seen[y]) continue;
             const int best = (int)(std::max_element(counts[y], counts[y] + 7) - counts[y]);
-            addCrane(layout::cellPos(0.f, (float)y).y, strips[y], best, ev.count >= 4 && k == 1);
+            addCrane(layout::cellPos(0.f, (float)y).y, strips[y], best, ev.count >= 4 && k == 1, dropAt(0, y));
             k++;
         }
         if (ev.count >= 4) refresh(1.f);
@@ -1075,7 +1087,7 @@ void OrigamiWorld::onEvent(const GameEvent& ev, const Game& game) {
                 auto same = [&](int a, int b) { return a >= 0 && a < Game::W && b >= 0 && b < Game::H && type[b][a] == type[y][x] && ids_[b][a] == ids_[y][x]; };
                 const int m = (same(x - 1, y) ? 1 : 0) | (same(x + 1, y) ? 2 : 0) | (same(x, y + 1) ? 4 : 0) | (same(x, y - 1) ? 8 : 0);
                 const vec3 p = layout::cellPos((float)x, (float)y);
-                folding_.push_back({p.x, p.y, type[y][x], m, type[y][x] == O, 0.f, 0.8f + 0.10f * (y - Game::HIDDEN) + 0.012f * x});
+                folding_.push_back({p.x, p.y, type[y][x], m, type[y][x] == O, 0.f, 0.8f + 0.10f * (y - Game::HIDDEN) + 0.012f * x, dropAt(x, y)});
             }
     }
 }
@@ -1101,7 +1113,7 @@ void OrigamiWorld::render(const Frame& f, GLuint fbo) {
             for (int x = 0; x < Game::W; x++)
                 if (!game.over()) ids_[y][x] = game.cell(x, y).piece;
     }
-    for (Folding& u : folding_) u.t += dt;
+    for (Folding& u : folding_) { u.t += dt; u.drop = thrownAt(u.drop); }
     over_ = approach(over_, overT_ >= 0.f ? 1.f : 0.f, 1.f, dt);
     const float wdt = f.paused ? 0.f : dt * lerpf(1.f, 0.35f, slow_);
     time_ += wdt;

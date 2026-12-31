@@ -370,6 +370,7 @@ void BauhausWorld::onEvent(const GameEvent& ev, const Game& game) {
             for (int x = 0; x < Game::W; x++) { w.type[x] = -1; w.mask[x] = 0; }
             for (auto& c : ev.cells)
                 if (c.y == y && c.x >= 0 && c.x < Game::W) w.type[c.x] = std::clamp(c.type, 0, 6);
+            for (int x = 0; x < Game::W; x++) w.drop[x] = dropAt(x, y);
             w.t = 0.f;
             w.delay = 0.f;
             w.dir = rng_.chance(0.5f) ? 1.f : -1.f;
@@ -399,7 +400,7 @@ void BauhausWorld::onEvent(const GameEvent& ev, const Game& game) {
             Wipe w;
             bool any = false;
             w.y = layout::cellPos(0.f, (float)y).y;
-            for (int x = 0; x < Game::W; x++) w.type[x] = -1;
+            for (int x = 0; x < Game::W; x++) { w.type[x] = -1; w.drop[x] = dropAt(x, y); }
             for (auto& c : ev.cells)
                 if (c.y == y && c.x >= 0 && c.x < Game::W) {
                     w.type[c.x] = std::clamp(c.type, 0, 6);
@@ -812,9 +813,10 @@ void BauhausWorld::drawPoster() {
 // =====================================================================================================
 
 
-vec3 BauhausWorld::pieceColor(int type) const {
+vec3 BauhausWorld::pieceColor(int type, float drop) const {
     const Look& V = LOOKS[variant_];
     vec3 c = hex(V.piece[std::clamp(type, 0, 6)]);
+    if (drop > 0.f) c = lerp(c, ugl::toSrgb(blockColor(c, type, 1.f)), drop);
     // on the photogram's dark ground the darkest piece turns pale
     if (slow_ > 0.001f && ugl::luma(c) < 0.2f) c = lerp(c, vec3(0.78f, 0.77f, 0.74f), smoothstepf(0.f, 1.f, slow_));
     return c;
@@ -842,6 +844,14 @@ void BauhausWorld::drawBoard(const Game& g) {
     const vec3 bInk = ugl::toSrgb(bridge_.ink);
     const float bk = smoothstepf(0.f, 1.f, br);
     auto tone = [&](const vec3& c) { return lerp(c, bInk, bk); };
+    // a piece's cell; at the drop's hit a square of the other paper grows in the middle of it
+    auto cell = [&](float x, float y, float half, int mask, int type, float drop, float a) {
+        if (drop <= 0.f || drop >= 1.f) { drawCell(x, y, half, mask, tone(pieceColor(type, drop)), a); return; }
+        drawCell(x, y, half, mask, tone(pieceColor(type, 0.f)), a);
+        const vec2 p0 = px(x - half * drop, y + half * drop), p1 = px(x + half * drop, y - half * drop);
+        const float clip[4] = {std::round(p0.x), std::round(p0.y), std::round(p1.x), std::round(p1.y)};
+        drawCell(x, y, half, mask, tone(pieceColor(type, 1.f)), a, 0.f, clip);
+    };
     auto mask8 = [&](int x, int y, auto same) {
         const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, 1, -1, 1, 1, -1, -1};
         int m = 0;
@@ -903,7 +913,7 @@ void BauhausWorld::drawBoard(const Game& g) {
                 return false;
             };
             const vec3 p = layout::cellPos((float)x, y - off);
-            drawCell(p.x, p.y, 0.5f, mask8(x, y, same), tone(pieceColor(c.type)), layout::shown(p.y));
+            cell(p.x, p.y, 0.5f, mask8(x, y, same), c.type, dropAt(x, y), layout::shown(p.y));
         }
 
     // cleared rows: the cells round into discs and slide out sideways, clipped at the well's edges
@@ -915,7 +925,7 @@ void BauhausWorld::drawBoard(const Game& g) {
                 for (int x = 0; x < Game::W; x++) {
                     if (w.type[x] < 0) continue;
                     const vec3 p = layout::cellPos((float)x, 0.f);
-                    drawCell(p.x, w.y, 0.5f, w.mask[x], tone(pieceColor(w.type[x])), layout::shown(w.y));
+                    cell(p.x, w.y, 0.5f, w.mask[x], w.type[x], w.drop[x], layout::shown(w.y));
                 }
                 continue;
             }
@@ -925,7 +935,7 @@ void BauhausWorld::drawBoard(const Game& g) {
             for (int x = 0; x < Game::W; x++) {
                 if (w.type[x] < 0) continue;
                 const vec3 p = layout::cellPos((float)x, 0.f);
-                drawCell(p.x + dx, w.y, 0.5f - 0.08f * round, 0, tone(pieceColor(w.type[x])), 1.f, round, clip);
+                drawCell(p.x + dx, w.y, 0.5f - 0.08f * round, 0, tone(pieceColor(w.type[x], w.drop[x])), 1.f, round, clip);
             }
         }
     }
@@ -945,7 +955,7 @@ void BauhausWorld::drawBoard(const Game& g) {
             for (auto& c : cells) {
                 if (c[1] < 0) continue;
                 const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-                drawCell(w.x, w.y, 0.5f, mask8(c[0], c[1], in), tone(pieceColor(p.type)), 1.f);
+                cell(w.x, w.y, 0.5f, mask8(c[0], c[1], in), p.type, dropLoose(), 1.f);
             }
     }
 
@@ -976,7 +986,7 @@ void BauhausWorld::drawBoard(const Game& g) {
         };
         for (const auto& c : cells) {
             const float x = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, y = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            drawCell(x, y, 0.5f * sc, mask8(c[0], c[1], in), tone(pieceColor(type)), alpha);
+            cell(x, y, 0.5f * sc, mask8(c[0], c[1], in), type, dropLoose(), alpha);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -1169,7 +1179,10 @@ void BauhausWorld::render(const Frame& f, GLuint fbo) {
         lit_ = vec3(amb, dif, amb + dif * dir.z);
     }
     lockLine_ = std::max(0.f, lockLine_ - dt / 0.28f);
-    for (Wipe& w : wipes_) w.t += dt * clearPace_;
+    for (Wipe& w : wipes_) {
+        w.t += dt * clearPace_;
+        for (float& k : w.drop) k = thrownAt(k);
+    }
     wipes_.erase(std::remove_if(wipes_.begin(), wipes_.end(), [](const Wipe& w) { return w.t > w.delay + WIPE_S; }), wipes_.end());
 
     glDisable(GL_DEPTH_TEST);
