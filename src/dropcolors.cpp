@@ -39,12 +39,14 @@ bool DropColors::look(const char* world, const char* variant, int pick, vec3 (&c
 
 void DropColors::step(float dt, const Game& game) {
     const dropglow::State& s = want_;
-    if (s.on && !told_) {
+    const bool on = enabled_ && s.on && s.tau >= 0.f && s.left * s.beatSec > GO;
+    // Another line of its colors, at the hit itself: what the drop before threw and still lies about has that one's until then.
+    if (!s.on || s.tau < 0.f) drawn_ = false;
+    else if (!drawn_ && back_ <= 0.f) {
+        drawn_ = true;
         dice_ = (dice_ + (unsigned)(s.beatSec * 1e5f)) * 1664525u + 1013904223u;
         pick_ = (pick_ + 1 + (int)((dice_ >> 16) % 3)) % 27720; // (one of the next three: with four lines or more, never the last one's)
     }
-    told_ = s.on;
-    const bool on = enabled_ && s.on && s.tau >= 0.f && s.left * s.beatSec > GO;
     if (on && !in_ && back_ <= 0.f) { // (a drop met on its way, the option put on: all at once)
         late_ = s.tau > 0.5f;
         t_ = 0.f;

@@ -27,8 +27,8 @@ private:
     dropglow::State want_;
     bool enabled_ = false, in_ = false, late_ = false;
     int pick_ = 0;
-    bool told_ = false; // a drop is on its way, or on
+    bool drawn_ = false; // this drop has its line
     unsigned dice_ = 0x9e3779b9u;
-    float t_ = 0.f, back_ = 1.f; // seconds since the change began; on its way back, how much is left
+    float t_ = 0.f, back_ = 0.f; // seconds since the change began; on its way back, how much is left
     World::DropBlocks b_; // (its colors aside)
 };
