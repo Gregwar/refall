@@ -180,7 +180,10 @@ TransitionHints RainWorld::hints() const {
     return h;
 }
 
-vec3 RainWorld::pieceColor(int type) const { return hex(VARIANTS[variant_].piece[std::clamp(type, 0, 6)]); }
+vec3 RainWorld::pieceColor(int type, float k) const {
+    const vec3 own = hex(VARIANTS[variant_].piece[std::clamp(type, 0, 6)]);
+    return k > 0.f ? ugl::toSrgb(blockColor(ugl::toLinear(own), type, k)) : own;
+}
 
 // =====================================================================================================
 // Game events
@@ -507,6 +510,7 @@ void RainWorld::eject(int x, int y, int type, float delay) {
     b.side = side;
     b.seed = seeds_[std::clamp(y, 0, Game::H - 1)][std::clamp(x, 0, Game::W - 1)];
     b.half = HEAP_HALF;
+    b.drop = dropAt(x, y);
     const vec3 p = layout::cellPos((float)x, (float)y);
     b.x = b.x0 = p.x;
     b.y = b.y0 = p.y;
@@ -796,16 +800,21 @@ void RainWorld::drawHeaps() {
     auto shown = [&](const Body& b) { // dimmed behind the HUD's columns and its corner lines
         return (1.f - 0.6f * hudCover(b.x, b.y)) * (1.f - 0.75f * textCover(b.x, b.y)) * (b.thrown ? 1.f : gone);
     };
+    // (thrown in a drop, the tiles keep its colors, in the heap and as they melt)
+    for (Body& b : bodies_) {
+        b.settled |= b.asleep;
+        if (!b.settled || (b.drop > 0.f && b.drop < 1.f)) b.drop = thrownAt(b.drop);
+    }
     // the pools on the street
     for (const Body& b : bodies_)
         if (b.melt > 0.f && !b.thrown && b.y < ground_ + 2.2f)
-            pool(b.x, ground_ + 0.02f, 0.45f + 0.95f * std::sqrt(b.melt) + 0.5f * (1.f - b.fade), looseColor(b.type), 0.8f * smoothstepf(0.f, 0.35f, b.melt) * b.fade * shown(b), b.seed);
+            pool(b.x, ground_ + 0.02f, 0.45f + 0.95f * std::sqrt(b.melt) + 0.5f * (1.f - b.fade), pieceColor(b.type, b.drop), 0.8f * smoothstepf(0.f, 0.35f, b.melt) * b.fade * shown(b), b.seed);
     // the cubes
     for (const Body& b : bodies_) {
         const float h = b.thrown ? 0.46f : b.half, m = b.thrown ? 0.f : b.melt;
         const float hx = h * (1.f + 0.6f * m), hy = h * (1.f - 0.45f * m);
         const bool side = std::lround(b.a / (PI * 0.5f)) & 1; // (lying on its side)
-        cube(b.x, b.y, side ? hy : hx, side ? hx : hy, b.a, looseColor(b.type), shown(b) * (1.f - smoothstepf(0.8f, 1.f, m)), b.seed, m,
+        cube(b.x, b.y, side ? hy : hx, side ? hx : hy, b.a, pieceColor(b.type, b.drop), shown(b) * (1.f - smoothstepf(0.8f, 1.f, m)), b.seed, m,
              b.thrown ? 1.f : lerpf(1.f, 0.72f, saturate(b.awake + 1.5f)));
     }
     flushTiles();
@@ -835,6 +844,7 @@ void RainWorld::ejectFore(int x, int y, int type, float delay) {
     f.side = x < Game::W / 2 ? 0 : 1;
     f.seed = seeds_[std::clamp(y, 0, Game::H - 1)][std::clamp(x, 0, Game::W - 1)];
     f.half = 0.5f - GAP;
+    f.drop = dropAt(x, y);
     const vec3 p = layout::cellPos((float)x, (float)y);
     f.x = f.x0 = p.x;
     f.y = f.y0 = p.y;
@@ -943,7 +953,7 @@ void RainWorld::stepFore(float dt, float rdt) {
             const float ey = f.half * f.s * (std::fabs(std::cos(f.a)) + std::fabs(std::sin(f.a)));
             if (f.vy < 0.f && f.y - ey <= foreGround_) {
                 f.y = foreGround_ + ey;
-                foreSplash(f.x, foreGround_, f.s, std::min(1.f, -f.vy / 14.f), looseColor(f.type));
+                foreSplash(f.x, foreGround_, f.s, std::min(1.f, -f.vy / 14.f), pieceColor(f.type, f.drop));
                 // the bounce: out to its own spot, landing flat (or nearly)
                 const float extF = f.half * f.sMax * 1.15f + FORE_DEPTH * f.half * f.sMax;
                 float best = -1.f, tx = f.x;
@@ -984,7 +994,7 @@ void RainWorld::stepFore(float dt, float rdt) {
                 f.t = 0.f;
                 f.wob = 1.f;
                 f.s = f.sMax;
-                foreSplash(f.x, foreGround_, f.s, 0.35f, looseColor(f.type));
+                foreSplash(f.x, foreGround_, f.s, 0.35f, pieceColor(f.type, f.drop));
             }
             break;
         }
@@ -1066,6 +1076,8 @@ void RainWorld::drawFore() {
             if (std::lround(flat / (PI * 0.5f)) & 1) std::swap(hx, hy); // (lying on its side)
         }
     };
+    for (Fore& f : fores_)
+        if (f.stage < 4 || (f.drop > 0.f && f.drop < 1.f)) f.drop = thrownAt(f.drop);
     // their shadows, then the pools of melted sugar
     for (const Fore& f : fores_) {
         if (f.stage < 2 || f.melt >= 1.f) continue;
@@ -1079,13 +1091,13 @@ void RainWorld::drawFore() {
     flushShapes();
     for (const Fore& f : fores_)
         if (f.stage == 4 && f.melt > 0.f)
-            pool(f.x, foreGround_ - 0.02f, f.half * f.s * (1.1f + 1.7f * std::sqrt(f.melt) + 0.7f * f.gone), looseColor(f.type), smoothstepf(0.f, 0.3f, f.melt) * (1.f - f.gone) * vis, f.seed);
+            pool(f.x, foreGround_ - 0.02f, f.half * f.s * (1.1f + 1.7f * std::sqrt(f.melt) + 0.7f * f.gone), pieceColor(f.type, f.drop), smoothstepf(0.f, 0.3f, f.melt) * (1.f - f.gone) * vis, f.seed);
     // the cubes
     for (const Fore& f : fores_) {
         if (f.melt >= 1.f) continue;
         float hx, hy, cx, cy, ang;
         shape(f, hx, hy, cx, cy, ang);
-        cube(cx, cy, hx, hy, ang, looseColor(f.type), vis * (1.f - smoothstepf(0.8f, 1.f, f.melt)), f.seed, f.melt, 0.95f);
+        cube(cx, cy, hx, hy, ang, pieceColor(f.type, f.drop), vis * (1.f - smoothstepf(0.8f, 1.f, f.melt)), f.seed, f.melt, 0.95f);
     }
     flushTiles();
     // the splashes, in front of everything
@@ -1241,7 +1253,7 @@ void RainWorld::drawBoard(const Game& g) {
         if (gp.y > g.piece().y) {
             int gc[4][2];
             g.pieceCells(gp, gc);
-            ghost(gc, lerp(lerp(pieceColor(gp.type), vec3(1.f), 0.3f), bInk, bk));
+            ghost(gc, lerp(lerp(pieceColor(gp.type, dropLoose()), vec3(1.f), 0.3f), bInk, bk));
         }
     }
     flushShapes();

@@ -445,16 +445,22 @@ void RainWorld::drawStack(const Game& g) {
             // (rows on their way down apart: no link between two at different heights)
             if (y > 0 && std::fabs(g.rowOffset(y) - g.rowOffset(y - 1)) > 0.02f) m &= ~(8 | 64 | 128);
             if (y + 1 < Game::H && std::fabs(g.rowOffset(y) - g.rowOffset(y + 1)) > 0.02f) m &= ~(4 | 16 | 32);
-            cell(p.x, p.y, 0.5f, lerp(pieceColor(c.type), bInk, bk), layout::shown(p.y), seeds_[y][x], wet_[y][x], false, m);
+            float k = dropAt(x, y);
+            const float turn = dropturn::of(dropBlocks_, c.type, k);
+            cell(p.x, p.y, 0.5f, lerp(pieceColor(c.type, k), bInk, bk), layout::shown(p.y), seeds_[y][x], wet_[y][x], false, m);
+            tiles_.back().f[2] = turn;
         }
     if (g.hasPiece() && !g.over()) {
         int c[4][2];
         g.pieceCells(g.piece(), c);
         const float dx = g.pieceVisualX() - g.piece().x, dy = g.pieceVisualY() - g.piece().y;
+        float k = dropLoose();
+        const float turn = dropturn::of(dropBlocks_, g.piece().type, k);
         for (int i = 0; i < 4; i++) {
             if (c[i][1] < 0) continue;
             const vec3 w = layout::cellPos(c[i][0] + dx, c[i][1] + dy);
-            cell(w.x, w.y, 0.5f, lerp(pieceColor(g.piece().type), bInk, bk), 1.f, 37.f + i * 11.f, 0.62f, false, linksOf(c, i));
+            cell(w.x, w.y, 0.5f, lerp(pieceColor(g.piece().type, k), bInk, bk), 1.f, 37.f + i * 11.f, 0.62f, false, linksOf(c, i));
+            tiles_.back().f[2] = turn;
         }
     }
     flushTiles();
@@ -466,9 +472,13 @@ void RainWorld::drawPiece(const Game& g, int type, vec2 center, float sc, float 
     g.pieceCells(p, c);
     int x0 = 9, x1 = -9, y0 = 9, y1 = -9;
     for (auto& k : c) { x0 = std::min(x0, k[0]); x1 = std::max(x1, k[0]); y0 = std::min(y0, k[1]); y1 = std::max(y1, k[1]); }
-    for (int i = 0; i < 4; i++)
-        cell(center.x + (c[i][0] - (x0 + x1) * 0.5f) * sc, center.y - (c[i][1] - (y0 + y1) * 0.5f) * sc, 0.5f * sc, pieceColor(type), alpha,
+    float k = dropLoose();
+    const float turn = dropturn::of(dropBlocks_, type, k);
+    for (int i = 0; i < 4; i++) {
+        cell(center.x + (c[i][0] - (x0 + x1) * 0.5f) * sc, center.y - (c[i][1] - (y0 + y1) * 0.5f) * sc, 0.5f * sc, pieceColor(type, k), alpha,
              type * 5.f + i, 0.25f, true, linksOf(c, i));
+        tiles_.back().f[2] = turn;
+    }
 }
 
 void RainWorld::flushTiles() {
@@ -480,6 +490,7 @@ void RainWorld::flushTiles() {
     set2f(progSugar_, "uRes", (float)width_, (float)height_);
     set4f(progSugar_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
     set1f(progSugar_, "uUnitPx", unitPx_);
+    dropturn::from(progSugar_, dropBlocks_, [&](int i, float k) { return pieceColor(i, k); });
     set1f(progSugar_, "uTime", std::fmod(rainT_, 3600.f));
     set1f(progSugar_, "uPlain", smoothstepf(0.4f, 1.f, saturate(bridge_.amount)));
     glBindVertexArray(tileVao_);
