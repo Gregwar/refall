@@ -22,6 +22,7 @@ public:
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
@@ -54,13 +55,13 @@ private:
     void buildBoard(const Game& g);
 
     // ---- A cleared row's shards, chips knocked off by a hard drop.
-    struct Shard { vec2 p, v; float rot, spin, size, t, life, landY; vec3 col; float seed; bool landed; };
+    struct Shard { vec2 p, v; float rot, spin, size, t, life, landY; vec3 col; float seed; bool landed; int type = -1; float drop = 0.f; }; // (type, drop: World::thrownAt; -1: the color it has)
     std::vector<Shard> shards_;
     struct ShardInst { float a[4], b[4], c[4]; }; // x, y, size, rot | rgb, alpha | phase, under, seed, pad
     std::vector<ShardInst> shardInst_;
-    void shatter(float x, float y, const vec3& col, int n, float dull);
+    void shatter(float x, float y, const vec3& col, int n, float lift, int type = -1, float drop = 0.f);
     // ---- Game over: the stack's stones (the game has emptied its board), their light going out, then crumbling.
-    struct Dead { int x, y, type, mask; vec3 col; float px, py, seed; bool gone; };
+    struct Dead { int x, y, type, mask; vec3 col; float px, py, seed; bool gone; float drop; };
     std::vector<Dead> dead_;
 
     // ---- The cave's crystals (instanced pointed prisms) and their light.

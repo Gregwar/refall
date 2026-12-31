@@ -430,6 +430,7 @@ flat in vec4 vC;
 flat in vec4 vD;
 out vec4 frag;
 uniform vec3 uLight;   // toward the light
+uniform vec3 uDrop[7];  // the pieces' colors in the drop
 uniform float uSpark;  // the gems' sparkle (the highs, a peak)
 void main() {
     int m = int(vA.w + 0.5);
@@ -494,6 +495,12 @@ void main() {
     float diff = dot(N, L);
     float spec = pow(max(dot(N, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 90.0);
     vec3 tint = vB.rgb;
+    float flip = 0.0;
+    if (vD.w > 0.0) { // the drop: facet after facet, the stone's color is another, each with a flash as it turns
+        float at = 0.08 + 0.72 * fract(h * 3.7 + h2), t = vD.w - at;
+        tint = mix(tint, uDrop[int(type + 0.5)], step(0.0, t));
+        flip = smoothstep(-0.06, 0.0, t) * smoothstep(0.2, 0.0, t) * step(vD.w, 0.999);
+    }
     vec3 white = vec3(1.0, 0.98, 0.94);
     float lum = dot(tint, vec3(0.2126, 0.7152, 0.0722));
     // the stone's colors: a deep, saturated body, paler light at its edges
@@ -522,6 +529,7 @@ void main() {
     c = mix(c, litSide > -0.2 ? pale * (0.5 + 0.6 * max(litSide, 0.0)) : deep * 0.5, rim * 0.7);
     // a glint (a lock, the highs): the facets flash softly
     c += mix(tint, white, 0.6) * vC.y * (0.15 + 0.5 * bright + 0.8 * spec);
+    c += mix(tint, white, 0.5) * flip * 0.7;
     // game over: the light goes out of the stone
     float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(c, vec3(g) * vec3(0.36, 0.36, 0.4), vC.w);
