@@ -443,7 +443,7 @@ void GlacierWorld::buildBoard(const Game& g) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(p.x, p.y, 0.5f, c.type, dropAt(x, y), layout::shown(p.y), 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash), 0.f, &lieAt(g, x, y));
+            cell(p.x, p.y, 0.5f, c.type, dropAt(x, y), layout::shown(p.y), 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash) * (1.f - dropAt(x, y)), 0.f, &lieAt(g, x, y)); // (in the drop its color holds as it lands)
         }
     if (overT_ >= 0.f)
         for (const Over& o : over_) {
