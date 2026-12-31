@@ -341,6 +341,7 @@ in vec2 vWorld;
 flat in vec4 vA, vB, vC, vD;
 out vec4 frag;
 uniform float uGlow;
+uniform vec3 uDrop[7];       // the pieces' colors in the drop (vD.z the type, vD.w how far)
 uniform vec3 uLitL, uLitR;   // the drop's light, from the left, from the right
 void main() {
     int m = int(vA.w + 0.5);
@@ -371,7 +372,7 @@ void main() {
     if (kind == 1) {
         // the ghost: the piece's outline, a thin line of its color
         float l = 1.0 - smoothstep(0.0, aa * 1.5, abs(d + 0.02) - 0.012);
-        vec3 gc = spectrum(u, vB.w) * 0.55;
+        vec3 gc = mix(spectrum(u, vB.w), uDrop[int(vD.z + 0.5)], vD.w) * 0.55;
         float a = l * 0.55 * vC.z;
         if (a <= 0.002) discard;
         frag = vec4(gc * a, a);
@@ -399,6 +400,14 @@ void main() {
     // the color: the spectrum where it is, a little separated in the wash (wet-in-wet), the piece's own nuance
     float ju = u + vD.y + (mid - 0.5) * 0.1 + (big - 0.5) * 0.06;
     vec3 c = spectrum(ju, vB.w);
+    float wet = 0.0;
+    if (vD.w > 0.0) { // the drop: another pigment let into the wash, spreading from its wettest places, a brighter fringe at its front
+        float f = 0.5 + 1.5 * (mid - 0.5) + 0.6 * (big - 0.5) - 0.35 * rim, at = vD.w * 1.35 - 0.15;
+        vec3 o = uDrop[int(vD.z + 0.5)];
+        o *= mix(vec3(1.0), o / max(max(o.r, o.g), max(o.b, 1e-3)), 0.5 * (big - 0.35));
+        c = mix(c, o, vD.w >= 1.0 ? 1.0 : smoothstep(0.10, -0.02, f - at));
+        wet = vD.w >= 1.0 ? 0.0 : exp(-pow((f - at) / 0.07, 2.0));
+    }
     // the deep blues and violets are far darker than the greens at the same strength: lifted to a light of their own
     // (brighter, then a little paler), so every piece reads on the night
     float Lc = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
@@ -412,7 +421,7 @@ void main() {
     vec3 col = mix(c * lum, deep * lum * 1.6, k * 0.5);
     float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
     col = mix(col, (c * 0.8 + vec3(L) * 0.35) * 1.5, 0.12 * bloomIn * (1.0 - rim));
-    col *= vC.y;
+    col = col * vC.y * (1.0 + 0.8 * wet);
     float a = cov * vC.z;
     if (kind == 2) {
         // lifting: the pigment dissolves, the thinnest first, while it rises away as wisps
@@ -435,7 +444,7 @@ void main() {
 )";
 
 // ---------------------------------------------------------------- pigment in the air
-// a: x, y, radius, rotation. b: u, phase, alpha, stretch. c: seed, -, -, -.
+// a: x, y, radius, rotation. b: u, phase, alpha, stretch. c: seed, its type, how far it has the drop's color, -.
 inline const char* WISP_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA;
@@ -457,6 +466,7 @@ inline const char* WISP_FS = R"(#version 330 core
 in vec2 vL;
 flat in vec4 vA, vB, vC;
 out vec4 frag;
+uniform vec3 uDrop[7];
 void main() {
     float seed = vC.x;
     float n = fbm3(vL * 1.6 + seed * 17.0);
@@ -465,7 +475,7 @@ void main() {
     float edge = exp(-abs(r - 0.7) / 0.06) * 0.35;
     float a = (body * (0.55 + 0.6 * n) + edge * body) * vB.z;
     if (a <= 0.002) discard;
-    vec3 c = spectrum(vB.x + (n - 0.5) * 0.08, vB.y) * (0.5 + 0.45 * n);
+    vec3 c = mix(spectrum(vB.x + (n - 0.5) * 0.08, vB.y), uDrop[int(vC.y + 0.5)], vC.z) * (0.5 + 0.45 * n);
     frag = vec4(c * a, a);
 }
 )";

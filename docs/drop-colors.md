@@ -20,7 +20,7 @@ once all of them do. POLAR NIGHT is the example (`src/worlds/polar/`).
 | `dropBlocks_->back` | the change goes the other way (the drop's end) |
 
 The colors: one line a variant in `src/dropcolors.inc`, `{"WORLD:VARIANT", {I, O, T, S, Z, J, L}}`, sRGB. A variant without a line
-keeps the filter.
+keeps the filter. A variant with several lines (four or more: NEON) has one of them drawn at each drop.
 
 ## The steps
 
@@ -75,12 +75,8 @@ reach the shader with the block. **C**: more to do.
 | GARDEN | A | palette, earth over it | type; earth keeps its own |
 | VECTOR, SUMI, MARBLES, SHADOW, PRISM | B | `uniform vec3 [7]` read by type in the shader (SHADOW: light, glass and model; PRISM: two arrays more for its light) | type; SUMI's drops a color |
 | SONAR | B | an array of seven kept on the CPU, points given their color | a color |
-| ORIGAMI, MANGA | B | paper or ink by type, drawn with patterns | type |
-| CITY | C | windows lit by type, their light on the street and in the reflection | type |
-| CRYSTAL CAVE | C | one mineral color, each block a shade of it, kept in the crystal as it grows | type and color |
-| PIXEL | C | an indexed palette of pixels: a second set of indices | type |
-| RISOGRAPH | C | three inks, each piece a mix of drums: seven mixes of the drop's inks | type |
-| NEON | C | a color drawn at each drop: several lines a variant, one taken at the hit | type |
+| ORIGAMI | B | paper by type, drawn with patterns | type |
+| POLAR NIGHT, MANGA, CITY, CRYSTAL CAVE, PIXEL, RISOGRAPH, NEON | done | how the change comes: new ice from the faces, growing dots of tone, a room dark for an instant, facet after facet, pixel after pixel, printed again, pigment let into the wash | type |
 | LIMBO, HEAT, LASER SHOW, MIRROR, MARBLES, GARDEN, DIORAMA, RECYCLE, SMOKE, LIBRARY, WHITE ROOM | none | validated with their own colors through the drop: nothing to do (they are in the rows above for what they are) | |
 
 Shared by many: the palette entry (`pal_.piece[clamp(type)]`) in the worlds marked A: the same four edits. The palette may be eased from

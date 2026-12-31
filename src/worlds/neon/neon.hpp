@@ -22,6 +22,7 @@ public:
     void levelUp() override;
     void kick(float amount) override { kickIn_ = std::max(kickIn_, amount); }
     void render(const Frame& f, GLuint fbo) override;
+    bool dropColors() const override { return true; }
     bool hostText() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
     vec2 project(const vec3& p) const override;
@@ -41,9 +42,9 @@ private:
     int nextId_ = 1;
     CellLook lookOf(int id, float relX, float relY, float phase) const;
     void syncIds(const Game& g);
-    struct Lift { float x, y; int mask; CellLook l; float t; };   // a cleared cell, its pigment lifting
+    struct Lift { float x, y; int mask; CellLook l; float t; int type; float drop; };   // a cleared cell, its pigment lifting
     std::vector<Lift> lifts_;
-    struct Run { float x, y; int mask; CellLook l; float delay; }; // game over: the stack running down
+    struct Run { float x, y; int mask; CellLook l; float delay; int type; float drop; }; // game over: the stack running down
     std::vector<Run> runs_;
 
     // ---- The skyline: slots painted in as the lines are cleared.
@@ -72,6 +73,8 @@ private:
         float t = 0, delay = 0, life = 1.4f, rise = 1.5f;
         float r0 = 0.45f, r1 = 1.4f, u = 0.5f, phase = 0, seed = 0, rot = 0, stretch = 1.f, peak = 0.75f;
         bool soft = false;
+        int type = 0;       // whose pigment it is, how much of the drop's color it has (World::thrownAt)
+        float drop = 0.f;
     };
     std::vector<Wisp> wisps_;
 
@@ -83,7 +86,7 @@ private:
     std::vector<Inst> builds_, cells_;
     std::vector<WispInst> wispInst_;
     void buildBoard(const Game& g);
-    void addCell(float x, float y, float half, int mask, const CellLook& l, float xoff, float alpha, int kind, float prog);
+    void addCell(float x, float y, float half, int mask, const CellLook& l, float xoff, float alpha, int kind, float prog, int type, float drop);
     void drawInst(GLuint prog, GLuint vao, GLuint vbo, const void* data, size_t bytes, size_t count);
 
     // ---- The HUD (its lettering: hudLine, the host letters it).

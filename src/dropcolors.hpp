@@ -12,8 +12,10 @@
 
 class DropColors {
 public:
-    // The seven colors (linear) of a world's variant (its names, as the registry's). False: it has none in the table.
-    static bool look(const char* world, const char* variant, vec3 (&c)[7]);
+    // The seven colors (linear) of a world's variant (its names, as the registry's). False: it has none in the table. Several
+    // lines (four or more) for one variant: one of them is drawn at each drop, never the last one's again (pick()).
+    static bool look(const char* world, const char* variant, int pick, vec3 (&c)[7]);
+    int pick() const { return pick_; }
 
     void enable(bool on) { enabled_ = on; }
     void set(const dropglow::State& s) { want_ = s; }
@@ -24,6 +26,9 @@ public:
 private:
     dropglow::State want_;
     bool enabled_ = false, in_ = false, late_ = false;
+    int pick_ = 0;
+    bool told_ = false; // a drop is on its way, or on
+    unsigned dice_ = 0x9e3779b9u;
     float t_ = 0.f, back_ = 1.f; // seconds since the change began; on its way back, how much is left
     World::DropBlocks b_; // (its colors aside)
 };

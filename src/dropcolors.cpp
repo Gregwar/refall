@@ -19,14 +19,16 @@ constexpr float GO = 0.33f;                  // back, all at once, before the dr
 
 } // namespace
 
-bool DropColors::look(const char* world, const char* variant, vec3 (&c)[7]) {
+bool DropColors::look(const char* world, const char* variant, int pick, vec3 (&c)[7]) {
     const size_t n = std::strlen(world);
+    const auto own = [&](const Known& k) { return std::strncmp(k.world, world, n) == 0 && k.world[n] == ':' && std::strcmp(k.world + n + 1, variant) == 0; };
+    const auto all = [&](const Known& k) { return std::strcmp(k.world, world) == 0; };
+    int lines = 0;
+    for (const Known& k : LOOKS) lines += own(k);
     const Known* found = nullptr;
-    for (const Known& k : LOOKS) {
-        if (std::strncmp(k.world, world, n) != 0) continue;
-        if (k.world[n] == ':' && std::strcmp(k.world + n + 1, variant) == 0) { found = &k; break; }
-        if (k.world[n] == 0) found = &k;
-    }
+    int at = lines ? pick % lines : 0;
+    for (const Known& k : LOOKS)
+        if (lines ? own(k) && at-- == 0 : all(k)) { found = &k; break; }
     if (!found) return false;
     for (int i = 0; i < 7; i++) {
         const unsigned h = found->color[i];
@@ -37,6 +39,11 @@ bool DropColors::look(const char* world, const char* variant, vec3 (&c)[7]) {
 
 void DropColors::step(float dt, const Game& game) {
     const dropglow::State& s = want_;
+    if (s.on && !told_) {
+        dice_ = (dice_ + (unsigned)(s.beatSec * 1e5f)) * 1664525u + 1013904223u;
+        pick_ = (pick_ + 1 + (int)((dice_ >> 16) % 3)) % 27720; // (one of the next three: with four lines or more, never the last one's)
+    }
+    told_ = s.on;
     const bool on = enabled_ && s.on && s.tau >= 0.f && s.left * s.beatSec > GO;
     if (on && !in_ && back_ <= 0.f) { // (a drop met on its way, the option put on: all at once)
         late_ = s.tau > 0.5f;
