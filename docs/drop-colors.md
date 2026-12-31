@@ -19,7 +19,7 @@ picture, so it costs nothing. A world that does not do it keeps its own colors. 
 | `dropBlocks_->back` | the change goes the other way (the drop's end) |
 
 The colors: one line a variant in `src/dropcolors.inc`, `{"WORLD:VARIANT", {I, O, T, S, Z, J, L}}`, sRGB. A variant without a line
-keeps its own colors. A variant with several lines (four or more: NEON, FLUO) has one of them drawn at each drop's hit, never the last one's.
+keeps its own colors. A variant with several lines (four or more: NEON, FLUO, LANTERNS and its pairs of papers) has one of them drawn at each drop's hit, never the last one's.
 
 ## The steps
 
