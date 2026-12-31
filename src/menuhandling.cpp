@@ -121,7 +121,7 @@ void MenuLook::handling(float a, float y0) {
         const bool here = !m.trying_ && v.row == Menu::HD_RESET;
         const float yb = y + (pt ? 60.f * fit : 0.5f * low), left = pt ? x0 + 48 : x0 + 310;
         float x = left + text(REG, "RESET TO", left, yb + 14, 38, tone(0xffffff, here ? 1.f : DIM), -1, 0.1f) + (pt ? 44 : 36);
-        for (int i = 0; i < 2; i++) x += button(x, yb, i ? "FAST" : "DEFAULT", here && !touch() && m.hdTo_ == i, Menu::T_PRESET, 36, 44, i) + (pt ? 26 : 22);
+        for (int i = 0; i < 2; i++) x += button(x, yb, i ? "FAST" : "DEFAULT", here && m.hdTo_ == i, Menu::T_PRESET, 36, 44, i) + (pt ? 26 : 22);
         y += (pt ? 120.f * fit : low) + gap;
     }
     if (touch()) return;
