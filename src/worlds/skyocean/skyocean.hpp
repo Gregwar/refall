@@ -34,6 +34,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
@@ -98,9 +99,9 @@ private:
     void syncTags(const Game& g);
     struct CellInst { float a[4], b[4], c[4], d[4]; };
     std::vector<CellInst> cells_;
-    struct Fading { float x, y; int type, mask; float t; Tag tag; };
+    struct Fading { float x, y; int type, mask; float t; Tag tag; float drop = 0.f; }; // (drop: World::thrownAt)
     std::vector<Fading> fading_, overCells_;
-    void cell(float x, float y, float half, int mask, int type, float alpha, int mode, float erase, float drain, Tag t);
+    void cell(float x, float y, float half, int mask, int type, float drop, float alpha, int mode, float erase, float drain, Tag t);
     void buildBoard(const Game& g);
     void drawPanels(const std::vector<HudRect>& panels);
 

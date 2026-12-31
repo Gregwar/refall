@@ -62,7 +62,7 @@ reach the shader with the block. **C**: more to do.
 
 | World | Way | Colors | Debris |
 | --- | --- | --- | --- |
-| ABYSS, SMOKE, KINTSUGI, WHITE ROOM, LASER SHOW | A | palette entry by type | type |
+| ABYSS, SMOKE, KINTSUGI, WHITE ROOM, LASER SHOW, CELESTIAL OCEAN | A | palette entry by type | type |
 | DIORAMA, NOTEPAD, PINK VIBE, FRACTAL, GLACIER, BLUEPRINT | A | palette entry by type | type (PINK VIBE's bubbles, NOTEPAD's stars: a color) |
 | GIANT TREE, MEGACITY, MYCELIUM, ORBITAL STATION, SKY WHALE, TIDE POOL, TERRARIUM, LOST PANDA | A | palette entry by type, one family of code | type, their motes a color |
 | CORAL REEF, TOPOGRAPHY, WATERCOLOR, RUINS | A | palette entry by type | type; RUINS' rubble a color |
