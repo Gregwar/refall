@@ -240,13 +240,13 @@ void SwissWorld::fillTrain() {
             const float m = 1.f - e;
             const vec3 p = p0 * (m * m * m) + p1 * (3.f * m * m * e) + p2 * (3.f * m * e * e) + p3 * (e * e * e);
             const vec3 fw = normalize(lerp(r * (dot(r, a.fwd) < 0.f ? -1.f : 1.f), a.fwd, smoothstepf(0.35f, 0.95f, x)));
-            many_[T_COACH].push_back({vec4(p, 1.f), vec4(fw, lerpf(0.42f, 1.f, smoothstepf(0.05f, 0.5f, x))), vec4(c.a, c.b, 0, 1.f)});
+            many_[T_COACH].push_back({vec4(p, 1.f), vec4(fw, lerpf(0.42f, 1.f, smoothstepf(0.05f, 0.5f, x))), vec4(c.a, c.b, c.drop, 1.f)});
             continue;
         }
         if (!seen(a) || k < 0.01f) continue;
         // (landed: it settles on its springs)
         const float x = c.join - JOIN_S, sq = 1.f - 0.3f * std::exp(-7.f * x) * std::cos(15.f * x);
-        many_[T_COACH].push_back({vec4(a.pos + vec3(0, hopAt(c.off), 0), k), vec4(a.fwd, sq), vec4(c.a, c.b, 0, 1.f)});
+        many_[T_COACH].push_back({vec4(a.pos + vec3(0, hopAt(c.off), 0), k), vec4(a.fwd, sq), vec4(c.a, c.b, c.drop, 1.f)});
     }
     for (size_t i = 0; i < balloons_.size() && many_[T_BALLOON].size() < 10; i++) {
         const Balloon& b = balloons_[i];
@@ -255,7 +255,7 @@ void SwissWorld::fillTrain() {
         const vec3 foot(b.at.x, std::max(0.5f, landscape().ground(b.at.x, b.at.z)), b.at.z);
         vec3 p = lerp(foot, b.at, x);
         p += vec3(0.8f * std::sin(sceneT_ * 0.16f + ph), 0.6f * std::sin(sceneT_ * 0.27f + ph), 0.5f * std::cos(sceneT_ * 0.13f + ph)) * x;
-        many_[T_BALLOON].push_back({vec4(p, 3.1f * smoothstepf(0.f, 0.9f, b.t)), vec4(std::cos(0.05f * sceneT_ + ph), 0.f, std::sin(0.05f * sceneT_ + ph), 1.f), vec4(b.a, b.b, 0, 1.f)});
+        many_[T_BALLOON].push_back({vec4(p, 3.1f * smoothstepf(0.f, 0.9f, b.t)), vec4(std::cos(0.05f * sceneT_ + ph), 0.f, std::sin(0.05f * sceneT_ + ph), 1.f), vec4(b.a, b.b, b.drop, 1.f)});
     }
     for (const Puff& p : puffs_)
         if (p.t > 0.f && many_[T_PUFF].size() < 70) {
@@ -319,6 +319,8 @@ void SwissWorld::dress(GLuint p, const mat4& vp, bool mirror) {
     for (int i = 0; i < 7; i++) paint[i] = hex(P.pieces[i]);
     paint[7] = hex(P.accent);
     glUniform3fv(ugl::U(p, "uPaint"), 8, &paint[0].x);
+    for (int i = 0; i < 7; i++) paint[i] = pieceColor(i, 1.f);
+    glUniform3fv(ugl::U(p, "uPaintDrop"), 8, &paint[0].x);
     const vec3 sn = hex(P.snow), ss = hex(P.snowSh), rk = hex(P.rock), rs = hex(P.rockSh);
     const vec3 rock[3] = {lerp(rk, sn, 0.3f), rk, rs}, snow[3] = {sn, lerp(sn, ss, 0.5f), ss}, alp[3] = {hex(P.alpLit), hex(P.alp), hex(P.alpSh)};
     // (the cliffs in the meadows: the masonry's own stone, greyer)

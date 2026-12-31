@@ -60,7 +60,7 @@ void main() {
 
 // ---- The country (landscape.hpp): every surface in the few flat tones of what it is made of, cut along crisp edges.
 // Vertex: a place, a normal, (material, u, v, a peak's snow line), (its form's middle, its class). INST: drawn many
-// times (its place and scale; forward and its height's scale; paint, paint, phase, kind). DEPTH: the light's view.
+// times (its place and scale; forward and its height's scale; paint, paint, phase (or how much of the drop's paint), kind). DEPTH: the light's view.
 inline const char* WORLD_VS = R"(
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
@@ -83,7 +83,7 @@ out vec3 vPos, vNor, vLit, vLitT;
 out vec2 vUv;
 out float vHaze, vSnow;
 flat out int vMat;
-flat out vec2 vPaint;
+flat out vec3 vPaint;
 #endif
 void main() {
     vec3 p = aPos, n = aNor;
@@ -108,9 +108,9 @@ void main() {
     vUv = aMat.yz;
     vSnow = aMat.w;
     vMat = int(aMat.x + 0.5);
-    vPaint = vec2(0.0);
+    vPaint = vec3(0.0);
 #ifdef INST
-    vPaint = iPaint.xy;
+    vPaint = iPaint.xyz;
     if (vMat == 7 && iPaint.y < uHaze.w) vMat = 8; // (a larch among the firs)
 #endif
     vec3 q = stood + n * (vMat == 0 ? 0.45 : 0.09); // (the ground's own slopes are cut by their tones)
@@ -134,10 +134,10 @@ in vec3 vPos, vNor, vLit, vLitT;
 in vec2 vUv;
 in float vHaze, vSnow;
 flat in int vMat;
-flat in vec2 vPaint;
+flat in vec3 vPaint;
 out vec4 frag;
 uniform vec3 uTone[66];         // lit, between, in shade: of each material (swiss::Mat)
-uniform vec3 uPaint[8];         // the seven pieces', the line's own red
+uniform vec3 uPaint[8], uPaintDrop[8]; // the seven pieces', the line's own red; in the song's drop
 uniform vec3 uCliff[3], uRock[3], uSnowC[3], uAlp[3], uShore, uHazeC, uL, uEye, uTunnel;
 uniform vec4 uLand;             // the snow line, how jagged, the green's top, the fields
 uniform sampler2DShadow uShadow, uShadowT;
@@ -210,7 +210,8 @@ void main() {
         // a row's cells, along its wagon
         int i = int(clamp(floor(vUv.x), 0.0, 9.0));
         float c = i < 5 ? floor(vPaint.x / pow(8.0, float(i)) + 0.001) : floor(vPaint.y / pow(8.0, float(i - 5)) + 0.001);
-        vec3 p = uPaint[int(mod(c, 8.0) + 0.5)];
+        int j = int(mod(c, 8.0) + 0.5);
+        vec3 p = mix(uPaint[j], uPaintDrop[j], vPaint.z);
         float shade = cut(d - 0.12, wd) * lit;
         col = mix(p * 0.72 + 0.04 * uTone[2 * 3 + 2], p, shade);
     } else if (vMat == 18) {

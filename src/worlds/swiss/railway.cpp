@@ -357,6 +357,7 @@ bool SwissWorld::joinTrain(const GameEvent& ev) {
         c.b = paintOf(type[y] + 5);
         c.join = -0.13f * n;
         c.side = side;
+        c.drop = dropAt(0, y);
         c.y = layout::cellPos(0.f, (float)y).y;
         c.off = place(at);
         if (n < 2) first[n] = y;
@@ -384,6 +385,7 @@ bool SwissWorld::joinTrain(const GameEvent& ev) {
         b.b = paintOf(type[first[1]]);
         b.at = SKY[bestK] + vec3(rng_.range(-1.f, 1.f), rng_.range(-1.f, 1.f), rng_.range(-1.f, 1.f));
         b.t = -0.4f;
+        b.drop = dropAt(0, first[0]);
         if (balloons_.size() >= (size_t)N) balloons_.erase(balloons_.begin());
         balloons_.push_back(b);
         balloonAt_++;
@@ -471,9 +473,13 @@ void SwissWorld::moveTrain(const MusicState& music, bool playing, float dt, floa
     for (size_t i = 0; i < coaches_.size(); i++) {
         Coach& c = coaches_[i];
         c.join = std::min(c.join + dt, 99.f);
+        if (c.join < JOIN_S) c.drop = thrownAt(c.drop); // (on the train, it keeps the paint it came in)
         c.off = c.join < JOIN_S ? place((int)i) : approach(c.off, place((int)i), 5.f, dt);
     }
-    for (Balloon& b : balloons_) b.t += sdt;
+    for (Balloon& b : balloons_) {
+        b.t += sdt;
+        if (b.t < 1.f) b.drop = thrownAt(b.drop);
+    }
 
     // the steam, on the beats
     const double every = inDrop_ ? 1.0 : 2.0, slot = std::floor(beat_ / every);
