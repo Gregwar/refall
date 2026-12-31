@@ -5,7 +5,7 @@
 // itself: World::DropBlocks, read where the world reads its own palette. No pass over the picture, nothing to pay for.
 // This is the course of it, told from the song's clock: each piece of the stack changes in a quarter of a second from the hit,
 // those against the frame first; at the drop's end all go back at once. A pause, a game over leave them as they are.
-// (A world that does not do it yet has the host's filter: droptint.hpp. How to: docs/drop-colors.md.)
+// (A world that has no line there, or does not do it, keeps its own colors. How to: docs/drop-colors.md.)
 #include "dropglow.hpp"
 #include "game.hpp"
 #include "world.hpp"

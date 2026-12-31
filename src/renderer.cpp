@@ -154,16 +154,9 @@ bool Renderer::init(int width, int height) {
     cardProg_ = ugl::program(ugl::FULLSCREEN_VS, CARD_FS, "card");
     bonusProg_ = ugl::program(ugl::FULLSCREEN_VS, BONUS_FS, "bonus look");
     veilProg_ = ugl::program(ugl::FULLSCREEN_VS, "#version 330 core\nout vec4 frag;\nuniform float uK;\nvoid main() { frag = vec4(0.0, 0.0, 0.0, uK); }\n", "pause veil");
-    glow_.init();
-    waves_.init();
     rings_.init();
-    tint_.init();
     shake_.init();
     shake_.room(w_, h_);
-    if (!pictureAtHand()) {
-        waves_.room(w_, h_);
-        tint_.room(w_, h_);
-    }
     ringProg_ = ugl::program(ugl::FULLSCREEN_VS, RING_FS, "bonus ring");
     glGenTextures(1, &cellsTex_);
     glBindTexture(GL_TEXTURE_2D, cellsTex_);
@@ -188,10 +181,6 @@ void Renderer::resize(int width, int height) {
     h_ = std::max(1, height);
     if (layout::setScreen(w_, h_)) std::printf("[layout] %s\n", layout::compact ? "compact (upright screen)" : "wide");
     each([&](World& u) { u.resize(uw(), uh()); });
-    if (!pictureAtHand()) {
-        waves_.room(w_, h_);
-        tint_.room(w_, h_);
-    }
     shake_.room(w_, h_);
     if (texA_.fbo) {
         texA_.create(w_, h_, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, true);
@@ -315,7 +304,6 @@ void Renderer::dropEnd() {
     each([&](World& u) { u.dropEnd(); });
 }
 void Renderer::onEvent(const GameEvent& ev, const Game& game) {
-    tint_.onEvent(ev);
     shake_.onEvent(ev);
     each([&](World& u) { u.onEvent(ev, game); });
 }
@@ -337,11 +325,8 @@ void Renderer::setShare(float s, bool now) {
 
 void Renderer::draw(World& u, const Frame& f, GLuint fbo) {
     u.setClearPace(f.game.over() ? 1.f : f.game.clearPace());
-    World::DropTones tones;
-    if (tint_.shows() && !f.game.over()) tones.amount = tint_.tones(tones.color);
-    u.setDropTones(tones);
     const int slot = &u == next_.u.get() ? 1 : 0;
-    const bool own = ringsLook(slot ? next_ : cur_, slot).own;
+    const bool own = dropLook(slot ? next_ : cur_, slot).own;
     if (own) colors_.give(blocks_[slot]);
     u.setDropBlocks(own ? &blocks_[slot] : nullptr);
     if (share_ >= 1.f) { u.render(f, fbo); return; }
@@ -433,13 +418,11 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     const bool asks = std::any_of(hud.begin(), hud.end(), [](const HudText& h) { return h.role == HUD_DIALOG && h.alpha > 0.f; });
     veilK_ = std::clamp(veilK_ + (asks ? dt : -dt) / 0.12f, 0.f, 1.f);
     rings_.step(dt, !game.over());
-    tint_.step(dt, !paused && !game.over(), game);
     if (!paused) colors_.step(dt, game);
     { // (their colors found as a world comes, not at its first drop)
-        ringsLook(cur_, 0);
-        if (next_.u) ringsLook(next_, 1);
+        dropLook(cur_, 0);
+        if (next_.u) dropLook(next_, 1);
     }
-    waves_.step(dt, !paused && !game.over()); // (every frame, drawn or not: none left over for the next song)
     shake_.step(dt, game, !paused && !game.over());
 #ifdef REFALL_WEB
     if (unified_) takeSample();
@@ -486,22 +469,22 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
             draw(*cur_.u, fl, 0);
             fxaa();
             if (unified_) sampleFrame();
-            dropGlowUnder(game, paused, 1.f);
+            dropCueUnder(game, paused, 1.f);
             shakeWell();
             pauseVeil();
             letter(*cur_.u, hud, brk_.hud, time, veilK_);
             bonusRing(*cur_.u, game, time, brk_.hud);
             bonusLook(game, time);
-            dropGlowOver(game, paused, 1.f);
+            dropCueOver(game, paused, 1.f);
             return;
         }
         draw(*cur_.u, f, 0);
         fxaa();
-        dropGlowUnder(game, paused, 1.f);
+        dropCueUnder(game, paused, 1.f);
         shakeWell();
         bonusRing(*cur_.u, game, time);
         bonusLook(game, time);
-        dropGlowOver(game, paused, 1.f);
+        dropCueOver(game, paused, 1.f);
         return;
     }
 
@@ -565,7 +548,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     unbindInputs(3);
     fxaa();
     if (unified_) sampleFrame();
-    dropGlowUnder(game, paused, 1.f);
+    dropCueUnder(game, paused, 1.f);
     shakeWell();
     // the lettering changes hands at the bridge
     const float handover = smoothstepf(0.35f, 0.65f, p);
@@ -581,7 +564,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     }
     bonusRing(handover < 0.5f ? *cur_.u : *next_.u, game, time);
     bonusLook(game, time);
-    dropGlowOver(game, paused, 1.f);
+    dropCueOver(game, paused, 1.f);
 
     if (p_ >= 1.f) finishChange();
 }
@@ -646,24 +629,8 @@ void Renderer::bonusRing(World& u, const Game& game, double time, float alpha) {
     glDisable(GL_BLEND);
 }
 
-void Renderer::dropWaves(const Game& game, float alpha) {
-    if (!cur_.u || !waves_.shows()) return;
-    const auto seen = [&](const vec2& p, vec3& c) {
-        const int x = (int)std::lround(p.x / w_ * smp_.pw), y = (int)std::lround((1.f - p.y / h_) * smp_.ph);
-        if (smp_.px.empty() || x < 1 || y < 1 || x >= smp_.pw || y >= smp_.ph) return false;
-        int s[3] = {};
-        for (int i = 0; i < 4; i++)
-            for (int k = 0; k < 3; k++) s[k] += smp_.px[((size_t)(y - (i >> 1)) * smp_.pw + x - (i & 1)) * 4 + k];
-        c = vec3((float)s[0], (float)s[1], (float)s[2]) * (1.f / 1020.f);
-        return true;
-    };
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    const DropWaves::Fit fit = DropWaves::fit(worlds::entry(state_ == RUNNING && next_.u && p_ > 0.5f ? next_.index : cur_.index).name);
-    waves_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, pictureAtHand() ? smp_.tex : 0, seen, fit, alpha, hudDt_);
-}
-
-const Renderer::RingsLook& Renderer::ringsLook(const Slot& s, int slot) {
-    RingsLook& l = ringsLook_[slot];
+const Renderer::DropLook& Renderer::dropLook(const Slot& s, int slot) {
+    DropLook& l = dropLook_[slot];
     const int v = s.u->variant();
     if (l.of != s.u.get() || l.index != s.index || l.variant != v) {
         const auto& e = worlds::entry(s.index);
@@ -671,10 +638,9 @@ const Renderer::RingsLook& Renderer::ringsLook(const Slot& s, int slot) {
         const char* variant = v >= 0 && v < (int)e.variants.size() ? e.variants[v].c_str() : "";
         const bool light = s.u->hints().light;
         const DropRings::Look rings = DropRings::look(e.name, variant, light ? k.deep : k.pale, k.accent);
-        l = {s.u.get(), s.index, v, rings, DropTint::look(e.name, variant, rings.ring, light)};
+        l = {s.u.get(), s.index, v, rings};
         l.own = s.u->dropColors() && DropColors::look(e.name, variant, colors_.pick(), blocks_[slot].color);
         l.pick = colors_.pick();
-        if (l.own) l.tint.on = false;
     } else if (l.own && l.pick != colors_.pick()) { // (another drop: another of its lines, if it has several)
         const auto& e = worlds::entry(s.index);
         l.pick = colors_.pick();
@@ -683,60 +649,21 @@ const Renderer::RingsLook& Renderer::ringsLook(const Slot& s, int slot) {
     return l;
 }
 
-// The blocks in the drop. In a change of world they go back to the one's own, then take the other's tint.
-void Renderer::dropTint(const Game& game, float alpha) {
-    if (!cur_.u) return;
-    const bool change = state_ == RUNNING && next_.u;
-    const Slot& s = change && p_ > 0.5f ? next_ : cur_;
-    tint_.setLook(ringsLook(s, change && p_ > 0.5f ? 1 : 0).tint); // (made ready before it shows)
-    if (!tint_.shows()) return;
-    if (change) alpha *= smoothstepf(0.f, 0.3f, std::fabs(2.f * p_ - 1.f) - 0.5f);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    tint_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, pictureAtHand() ? smp_.tex : 0, DropWaves::fit(worlds::entry(s.index).name), alpha);
-}
-
 void Renderer::dropRings(const Game& game, float alpha) {
     if (alpha <= 0.f || !cur_.u || !rings_.on()) return;
-    DropRings::Look look = ringsLook(cur_, 0).look;
+    DropRings::Look look = dropLook(cur_, 0).rings;
     const bool change = state_ == RUNNING && next_.u;
     if (change) {
-        const DropRings::Look& b = ringsLook(next_, 1).look;
+        const DropRings::Look& b = dropLook(next_, 1).rings;
         const float t = smoothstepf(0.35f, 0.65f, p_);
         look = DropRings::mix(look, b, t);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    rings_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, dropEdge(), DropWaves::fit(worlds::entry(change && p_ > 0.5f ? next_.index : cur_.index).name), look, alpha);
+    rings_.draw(w_, h_, game, [this](const vec3& p) { return project(p); }, dropEdge(), DropRings::fit(worlds::entry(change && p_ > 0.5f ? next_.index : cur_.index).name), look, alpha);
 }
 
-void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
-    dropTint(game, alpha);
-    dropRings(game, alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)));
-    dropWaves(game, alpha);
-    glowShows_ = glow_.step(paused ? 0.f : hudDt_, !game.over());
-    if (!glowShows_) return;
-    const auto spot = [&](float x0, float y0, float x1, float y1) {
-        const vec2 a = project({x0, y1, 0.f}), b = project({x1, y0, 0.f});
-        hud::Backdrop back;
-        backdrop({"", a.x, a.y, 1.f, 1.f, false, false, HUD_PLAIN}, a.x, a.y, b.x, b.y, false, back);
-        return dropglow::Ground::spot(back.color);
-    };
-    for (int i = 0; i < 4; i++) {
-        const float y = -7.5f + 5.f * i; // (short boxes: the margin round one is half its height, clear of the well)
-        glowGround_.left[i] = spot(-6.4f, y - 0.4f, -5.6f, y + 0.4f);
-        glowGround_.right[i] = spot(5.6f, y - 0.4f, 6.4f, y + 0.4f);
-    }
-    glowGround_.top = spot(-5.f, 10.6f, 5.f, 11.f);
-    glowGround_.pane = 0.5f * (spot(-4.6f, 6.9f, -3.6f, 7.3f).luma + spot(3.6f, 6.9f, 4.6f, 7.3f).luma);
-    glowPiece_ = game.hasPiece();
-    if (glowPiece_) {
-        int pc[4][2];
-        game.pieceCells(game.piece(), pc);
-        for (int i = 0; i < 4; i++) {
-            const vec3 p = layout::cellPos((float)pc[i][0], pc[i][1] + game.pieceVisualY() - game.piece().y);
-            glowCells_[i] = vec2{p.x, p.y};
-        }
-    }
-    dropGlow(alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)), 0.f); // (dimmed with the world by a pause)
+void Renderer::dropCueUnder(const Game& game, bool paused, float alpha) {
+    dropRings(game, alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_))); // (dimmed with the world by a pause)
 }
 
 // The pause menu's ground: the picture gone dark, under every letter.
@@ -758,9 +685,8 @@ void Renderer::shakeWell() {
     shake_.draw(w_, h_, [this](const vec3& p) { return project(p); }, e.side + rings_.width(), e.top + rings_.width());
 }
 
-void Renderer::dropGlowOver(const Game& game, bool paused, float alpha) {
+void Renderer::dropCueOver(const Game& game, bool paused, float alpha) {
     dropRings(game, alpha * (paused ? 0.5f : 1.f) * smoothstepf(0.f, 1.f, bonusK_));
-    if (glowShows_) dropGlow(alpha * (paused ? 0.5f : 1.f) * smoothstepf(0.f, 1.f, bonusK_), 1.f);
 }
 
 dropglow::WellEdge Renderer::dropEdge() const {
@@ -769,15 +695,9 @@ dropglow::WellEdge Renderer::dropEdge() const {
         const dropglow::WellEdge b = dropglow::wellEdge(worlds::entry(next_.index).name);
         const float t = smoothstepf(0.35f, 0.65f, p_);
         const dropglow::WellEdge& nearer = t < 0.5f ? e : b;
-        e = {lerpf(e.side, b.side, t), lerpf(e.top, b.top, t), lerpf(e.round, b.round, t), nearer.shaft, nearer.steps, nearer.one};
+        e = {lerpf(e.side, b.side, t), lerpf(e.top, b.top, t), lerpf(e.round, b.round, t), nearer.shaft, nearer.steps};
     }
     return e;
-}
-
-void Renderer::dropGlow(float alpha, float apart) {
-    if (alpha <= 0.f || !cur_.u) return;
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glow_.draw(w_, h_, [this](const vec3& p) { return project(p); }, dropEdge(), glowGround_, glowPiece_ ? glowCells_ : nullptr, alpha, apart);
 }
 
 void Renderer::bonusLook(const Game& game, double time) {
@@ -891,8 +811,8 @@ void Renderer::renderBreak(const Frame& f) {
     }
     if (whole) {
         const float shown = (bare ? play : 1.f) * (1.f - saturate(brk_.black));
-        dropGlowUnder(f.game, f.paused, shown);
-        dropGlowOver(f.game, f.paused, shown);
+        dropCueUnder(f.game, f.paused, shown);
+        dropCueOver(f.game, f.paused, shown);
     }
     if (host) {
         // the HUD over the mixed frame: the world alone's lines and the whole frame's, each line once; the card's
@@ -1086,15 +1006,6 @@ void Renderer::takeSample() {
     }
 }
 #endif
-
-// Whether sampleFrame() copies the whole frame at every one (the web 20 times a second, the Xbox every other frame).
-bool Renderer::pictureAtHand() const {
-#if defined(REFALL_WEB) || defined(REFALL_XBOX)
-    return false;
-#else
-    return unified_;
-#endif
-}
 
 // ---- The unified HUD's eyes: the frame (before the HUD is lettered) copied, mipmapped, and its 1/8 scale read back
 // a frame later (no stall); each line reads its box there.

@@ -10,7 +10,6 @@
 #include <glad/gl.h>
 
 #include "dropglow.hpp"
-#include "dropwaves.hpp"
 #include "game.hpp"
 #include "mathutil.hpp"
 
@@ -23,6 +22,15 @@ public:
     static Look look(const char* world, const char* variant, const vec3& ink, const vec3& accent);
     static Look mix(const Look& a, const Look& b, float t); // (a change of world)
 
+    // Where a world's blocks are not just their cells (nothing goes over them).
+    struct Fit {
+        float lid = 0.f;     // their tops, seen over them (in cells)
+        bool rows = false;   // a piece moves by whole columns
+        bool floors = false; // and falls by whole rows
+        bool big = false;    // the previews at the size of the well's cells, in its squares
+    };
+    static Fit fit(const char* world);
+
     void init();
     void enable(bool on) { enabled_ = on; } // (OPTIONS > GRAPHICS > DROP FRAME)
     bool on() const { return enabled_ && prog_ != 0; }
@@ -33,7 +41,7 @@ public:
     float width() const { return width_; } // how thick the frame is, in cells (it moves with the well: WellShake)
     // Into the bound framebuffer (w x h pixels), over the picture. `project`: board space to pixels, top-left origin.
     void draw(int w, int h, const Game& game, const std::function<vec2(const vec3&)>& project, const dropglow::WellEdge& e,
-              const DropWaves::Fit& fit, const Look& look, float alpha);
+              const Fit& fit, const Look& look, float alpha);
 
 private:
     // ---- The course: the bands there are round the well now, from its edge out.

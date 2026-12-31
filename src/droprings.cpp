@@ -77,6 +77,14 @@ const Known LOOKS[] = {
 #include "droprings.inc"
 };
 
+// Those whose blocks are not just their cells: solid ones seen a little from above, their tops; those falling row by row; the
+// previews as big as the well's blocks, in its squares.
+struct Fitted { const char* world; DropRings::Fit fit; };
+const Fitted FITS[] = {
+    {"BRICKS", {0.24f}}, {"BIOME", {0.17f}}, {"DOCKS", {0.13f}}, {"PLANKS", {0.2f}}, {"LIBRARY", {0.14f}}, {"MIRROR", {0.1f}},
+    {"BRUTALIST", {0.1f}}, {"WHITE ROOM", {0.1f}}, {"CITY", {0.f, true, true}}, {"NOTEPAD", {0.f, true, false, true}},
+};
+
 // The rings come on the beat, or on a share or a multiple of it: the finest step that keeps to LEAST.
 float stepOf(float beatSec) {
     float step = 1.f;
@@ -86,6 +94,12 @@ float stepOf(float beatSec) {
 }
 
 } // namespace
+
+DropRings::Fit DropRings::fit(const char* world) {
+    for (const Fitted& k : FITS)
+        if (std::strcmp(k.world, world) == 0) return k.fit;
+    return {};
+}
 
 DropRings::Look DropRings::look(const char* world, const char* variant, const vec3& ink, const vec3& accent) {
     const size_t n = std::strlen(world);
@@ -204,7 +218,7 @@ void DropRings::after() {
 // =====================================================================================================
 
 void DropRings::draw(int w, int h, const Game& game, const std::function<vec2(const vec3&)>& project, const dropglow::WellEdge& e,
-                     const DropWaves::Fit& fit, const Look& look, float alpha) {
+                     const Fit& fit, const Look& look, float alpha) {
     // where the HUD's columns begin (previews as big as the well's cells go further): no ring goes that far, the frame stays well clear of them (known for the next frame)
     const float X = 5.f + e.side, hud = layout::COL_X - layout::PANE_HW - (fit.big ? 0.45f : 0.f) - X;
     most_ = std::clamp(0.7f * (hud - 0.65f), 0.105f, FRAME);
