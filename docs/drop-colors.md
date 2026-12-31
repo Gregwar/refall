@@ -76,7 +76,7 @@ reach the shader with the block. **C**: more to do.
 | SONAR | B | an array of seven kept on the CPU, points given their color | a color |
 | ORIGAMI | B | paper by type, drawn with patterns | type |
 | POLAR NIGHT, MANGA, CITY, CRYSTAL CAVE, PIXEL, RISOGRAPH, NEON | done | how the change comes: new ice from the faces, growing dots of tone, a room dark for an instant, facet after facet, pixel after pixel, printed again, pigment let into the wash | type |
-| LIMBO, HEAT, LASER SHOW, MIRROR, MARBLES, GARDEN, DIORAMA, RECYCLE, SMOKE, LIBRARY, WHITE ROOM | none | validated with their own colors through the drop: nothing to do (they are in the rows above for what they are) | |
+| LIMBO, HEAT, LASER SHOW, MIRROR, MARBLES, GARDEN, DIORAMA, RECYCLE, SMOKE, WHITE ROOM | none | validated with their own colors through the drop: nothing to do (they are in the rows above for what they are) | |
 
 Shared by many: the palette entry (`pal_.piece[clamp(type)]`) in the worlds marked A: the same four edits. The palette may be eased from
 one variant to the next, or changed in slow motion: the drop's color is blended after that, on the color just read.

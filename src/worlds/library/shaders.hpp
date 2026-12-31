@@ -353,6 +353,8 @@ vec3 block() {
             c = mix(c, vec3(1.0, 0.99, 0.96), 0.94 * UNDER(0.0, h));
         }
         c = mix(c, ink, UNDER(0.03, d));
+        // (on a light card a pale piece has a thicker outline, a shade of itself)
+        if (vCol.a > 0.5) c = mix(c, tint * vec3(0.42, 0.26, 0.17), UNDER(0.085, d) * smoothstep(0.35, 0.5, min(tint.r, min(tint.g, tint.b))));
         if (vCol.a > 0.5) c = mix(c, uCardCol, UNDER(-0.008, d)); // (on a card: what its round corners leave)
         #undef ON
         #undef UNDER
