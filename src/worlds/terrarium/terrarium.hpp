@@ -29,6 +29,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
@@ -145,7 +146,7 @@ private:
     // (seed: its piece's; lx, ly: the cell's place in its piece: its look the piece's own, the same falling and locked)
     void cell(float x, float y, float half, const vec3& tint, float alpha, int mode, float erase, float seed, int mask, float lx, float ly);
     void buildBoard(const Game& g);
-    struct Fading { float x, y; int type; float t; int mask; float cx, cy, seed, lx, ly; }; // (cx, cy: its shape's center)
+    struct Fading { float x, y; int type; float t; int mask; float cx, cy, seed, lx, ly; float drop = 0.f; }; // (cx, cy: its shape's center)
     std::vector<Fading> fading_, overCells_;
     // each locked cell's piece (its lock's number * 8 + its type + 1; 0 empty, < 0 alone): the cells of a piece one
     // shard, their ids following their rows down on a clear
