@@ -551,7 +551,7 @@ void PixelWorld::drawStack(const Game& g) {
                 const Cell& c = g.cell(x, y);
                 if (c.type < 0 || inLock(x, y)) continue;
                 const float age = (1.f - c.flash) * Game::LOCK_FX_SECONDS;
-                const int fl = c.flash > 0 ? (age < 0.05f ? 2 : age < 0.1f ? 1 : 0) : 0;
+                const int fl = c.flash > 0 && dropAt(x, y) <= 0.f ? (age < 0.05f ? 2 : age < 0.1f ? 1 : 0) : 0; // (in the drop its color holds as it lands)
                 drawBlock(bx0_ + x * CELL, by0_ + iround((y - Game::HIDDEN - g.rowOffset(y)) * CELL), c.type, joins_[y][x], CELL, fl, K_STACK, dropAt(x, y));
             }
     }
