@@ -334,6 +334,7 @@ void AbyssWorld::onEvent(const GameEvent& ev, const Game&) {
                 s.vy = rng_.range(0.05f, 0.35f);
                 s.t = 0.f; s.life = rng_.range(0.4f, 0.7f); s.delay = 0.f; s.size = rng_.range(0.035f, 0.055f);
                 s.col = lerp(col, vec3(1.f), 0.2f); s.twinkle = rng_.range(0.f, 10.f); s.kind = 1;
+                s.type = std::clamp(ev.cells[0].type, 0, 6); s.drop = dropLoose();
                 sparks_.push_back(s);
             }
         }
@@ -348,7 +349,7 @@ void AbyssWorld::onEvent(const GameEvent& ev, const Game&) {
             const float delay = std::fabs(c.x - 4.5f) * 0.025f;
             Dying d;
             d.x = p.x; d.y = p.y; d.t = 0.f; d.delay = delay; d.out = 0.f;
-            d.vx = d.vy = 0.f; d.type = type; d.mask = 0; d.sink = false;
+            d.vx = d.vy = 0.f; d.type = type; d.mask = 0; d.sink = false; d.drop = dropAt(c.x, c.y);
             dying_.push_back(d);
             // deep down, the air bursts out of the jelly as a spray of tiny bubbles: flung outward fast, braked
             // hard by the water; touching ones merge into bigger bubbles, which rise slowly
@@ -361,6 +362,7 @@ void AbyssWorld::onEvent(const GameEvent& ev, const Game&) {
                 m.r = rng_.range(0.055f, 0.105f); m.seed = rng_.range(0.f, 10.f); m.type = type;
                 m.buoy = 2.5f + 10.f * m.r; // its rising speed: the bigger, the faster
                 m.rd = m.r;
+                m.drop = d.drop;
                 bubbles_.push_back(m);
             }
         }
@@ -402,6 +404,7 @@ void AbyssWorld::onEvent(const GameEvent& ev, const Game&) {
             if (typeAt(c.x, c.y - 1) == c.type) d.mask |= 4;
             if (typeAt(c.x, c.y + 1) == c.type) d.mask |= 8;
             d.sink = true;
+            d.drop = dropAt(c.x, c.y);
             dying_.push_back(d);
         }
         overT_ = 0.f;
@@ -507,7 +510,7 @@ void AbyssWorld::simulate(float dt, float wdt) {
                 a.vx = (a.vx * va + b.vx * vb) / v; a.vy = (a.vy * va + b.vy * vb) / v;
                 a.r = std::cbrt(v);
                 a.buoy = 2.5f + 10.f * a.r;
-                if (vb > va) a.type = b.type;
+                if (vb > va) { a.type = b.type; a.drop = b.drop; }
                 b.r = 0.f;
             }
         }
@@ -557,35 +560,38 @@ void AbyssWorld::buildBoard(const Game& g) {
             if (sameAt(x, y - 1, c.type, off)) mask |= 4;
             if (sameAt(x, y + 1, c.type, off)) mask |= 8;
             const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : -1.f;
-            tile(p.x, p.y, 0.5f, 0.5f, pal_.piece[c.type], layout::shownLit(p.y), 0, age, c.type, mask, 1.f, 1.f);
+            tile(p.x, p.y, 0.5f, 0.5f, jelly(c.type, dropAt(x, y)), layout::shownLit(p.y), 0, age, c.type, mask, 1.f, 1.f);
         }
     // Cleared cells bursting; a topped-out stack sinking, its lights going out.
-    for (const Dying& d : dying_) {
+    for (Dying& d : dying_) {
+        d.drop = thrownAt(d.drop);
+        const vec3 col = jelly(d.type, d.drop);
         if (d.sink) {
             const float on = 1.f - smoothstepf(d.out - 0.05f, d.out + 0.05f, d.t);
             // a last flicker before the light goes out
             const float flick = (d.t > d.out - 0.35f && d.t < d.out) ? (std::sin(d.t * 60.f + d.x * 3.f) > 0.f ? 1.f : 0.4f) : 1.f;
             const float a = 1.f - smoothstepf(3.f, 7.f, d.t);
-            tile(d.x, d.y, 0.5f, 0.5f, pal_.piece[d.type], a * layout::shownLit(d.y), 0, -1.f, d.type, d.mask, 1.f, 0.08f + 0.92f * on * flick);
+            tile(d.x, d.y, 0.5f, 0.5f, col, a * layout::shownLit(d.y), 0, -1.f, d.type, d.mask, 1.f, 0.08f + 0.92f * on * flick);
             continue;
         }
         const float k = smoothstepf(0.f, 0.3f, d.t - d.delay);
-        tile(d.x, d.y, 0.5f, 0.5f, pal_.piece[d.type], 1.f - k, 0, -1.f, d.type, 0, 1.f - 0.35f * k, 1.f);
+        tile(d.x, d.y, 0.5f, 0.5f, col, 1.f - k, 0, -1.f, d.type, 0, 1.f - 0.35f * k, 1.f);
     }
     // Air bubbles rising from the cleared rows.
-    for (const Bubble& b : bubbles_) {
+    for (Bubble& b : bubbles_) {
+        b.drop = thrownAt(b.drop);
         const float t = b.t - b.delay;
         if (t < 0.f) continue;
         const float form = smoothstepf(0.f, 0.08f, t) * (1.f - smoothstepf(0.45f, 1.f, t / BUBBLE_LIFE)); // (gone before they are in the way)
         const float r = b.rd * lerpf(0.4f, 1.f, form);
-        tile(b.x + b.ox, b.y + b.oy, r + 0.06f, r + 0.06f, pal_.piece[std::clamp(b.type, 0, 6)], lerpf(1.f, 0.55f, smoothstepf(0.08f, 0.2f, b.rd)) * form, 5, b.t, b.type, 0, r, b.seed);
+        tile(b.x + b.ox, b.y + b.oy, r + 0.06f, r + 0.06f, jelly(std::clamp(b.type, 0, 6), b.drop), lerpf(1.f, 0.55f, smoothstepf(0.08f, 0.2f, b.rd)) * form, 5, b.t, b.type, 0, r, b.seed);
     }
     // The falling piece and its ghost.
     if (g.hasPiece()) {
         const Piece& p = g.piece();
         int cells[4][2];
         g.pieceCells(p, cells);
-        const vec3 col = pal_.piece[p.type];
+        const vec3 col = jelly(p.type, dropLoose());
         auto pieceMask = [&](int (&cs)[4][2], int i) {
             int m = 0;
             for (int j = 0; j < 4; j++) {
@@ -639,7 +645,7 @@ void AbyssWorld::buildBoard(const Game& g) {
                 if (ddx == 0 && ddy == 1) m |= 8;
             }
             vec2 pos = v2(center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc, center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc);
-            tile(pos.x, pos.y, 0.5f * sc, 0.5f * sc, pal_.piece[type], alpha, 3, -1.f, type, m, sc, 1.f);
+            tile(pos.x, pos.y, 0.5f * sc, 0.5f * sc, jelly(type, dropLoose()), alpha, 3, -1.f, type, m, sc, 1.f);
         }
     };
     preview(g.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -659,12 +665,13 @@ void AbyssWorld::buildFx() {
         sprite(back_, 3, v2(WELL_X, WELL_BOT), v2(WELL_X, WELL_TOP), w, c, a);
         sprite(back_, 3, v2(-WELL_X, WELL_BOT), v2(WELL_X, WELL_BOT), w, c, a);
     }
-    for (const Spark& s : sparks_) {
+    for (Spark& s : sparks_) {
+        s.drop = thrownAt(s.drop);
         const float t = s.t - s.delay;
         if (t < 0.f || (bare_ && s.kind == 1)) continue; // (a break: no motes off the stack)
         const float k = t / s.life;
         const float a = smoothstepf(0.f, 0.08f, t) * (1.f - k) * (1.f - k) * (0.65f + 0.35f * std::sin(s.t * 7.f + s.twinkle));
-        sprite(fx_, s.kind == 1 ? 4 : 0, v2(s.x, s.y), v2(0, 0), s.size, s.col * (1.6f - 0.6f * k), a * world);
+        sprite(fx_, s.kind == 1 ? 4 : 0, v2(s.x, s.y), v2(0, 0), s.size, (s.type < 0 ? s.col : s.col + (jelly(s.type, s.drop) - pal_.piece[s.type]) * 0.8f) * (1.6f - 0.6f * k), a * world);
     }
 }
 
