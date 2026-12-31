@@ -216,8 +216,7 @@ the fall's pace stays at most that of a build, even if the song opens on a choru
 
 ## Controls in detail
 
-Keyboard and gamepad both work at the same time. A gamepad is detected at startup and on hot-plug,
-and the controls page in the pause menu follows whichever device you used last. The pause menu's OPTIONS are the main menu's own
+Keyboard and gamepad both work at the same time. A gamepad is detected at startup and on hot-plug. The pause menu's OPTIONS are the main menu's own
 (`Menu::openOptions`), its pages over the game paused; a change of SHADOWS or EFFECTS may wait for the next world.
 Controllers are recognised through the bundled [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB)
 (`third_party/gamecontrollerdb.txt`; extra mappings can be given in `SDL_GAMECONTROLLERCONFIG`). A controller
