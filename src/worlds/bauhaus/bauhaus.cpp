@@ -817,8 +817,8 @@ vec3 BauhausWorld::pieceColor(int type, float drop) const {
     const Look& V = LOOKS[variant_];
     vec3 c = hex(V.piece[std::clamp(type, 0, 6)]);
     if (drop > 0.f) c = lerp(c, ugl::toSrgb(blockColor(c, type, 1.f)), drop);
-    // on the photogram's dark ground the darkest piece turns pale
-    if (slow_ > 0.001f && ugl::luma(c) < 0.2f) c = lerp(c, vec3(0.78f, 0.77f, 0.74f), smoothstepf(0.f, 1.f, slow_));
+    // on the photogram's dark ground the darkest piece turns pale (in DESSAU's drop, all three of its blacks)
+    if (slow_ > 0.001f && ugl::luma(c) < (drop > 0.f ? 0.25f : 0.2f)) c = lerp(c, vec3(0.78f, 0.77f, 0.74f), smoothstepf(0.f, 1.f, slow_));
     return c;
 }
 
