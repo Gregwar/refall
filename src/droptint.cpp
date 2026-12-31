@@ -73,7 +73,7 @@ flat in float vFull;
 flat in ivec2 vCell;
 out vec4 frag;
 uniform sampler2D uPic, uOwn;
-uniform float uSeam, uLine, uSoft, uCalm, uShine, uHalo;
+uniform float uSeam, uLine, uSoft, uCalm, uShine, uHalo, uPaper;
 uniform float uAlpha;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 void main() {
@@ -122,7 +122,7 @@ void main() {
         float glint = uCalm > 0.5 ? 0.0 : (y - vRef.a) / max(1.0 - vRef.a, 0.05);
         // (a glint has lost its block's color: a white block, or a colored one in full sun, is no glint and takes all of the tint)
         float hi = max(c.r, max(c.g, c.b));
-        glint *= uSoft > 0.5 ? smoothstep(0.15, 0.4, vFull) : smoothstep(0.1, 0.35, vFull - (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-3));
+        if (uPaper < 0.5) glint *= uSoft > 0.5 ? smoothstep(0.15, 0.4, vFull) : smoothstep(0.1, 0.35, vFull - (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-3));
         k = uSoft > 0.5 ? mix(vColor * min(r, 1.0), vec3(1.0), 0.8 * clamp(glint, 0.0, 1.0)) : mix(k, vec3(1.0), 0.9 * smoothstep(0.45, 1.0, glint));
         vec2 o = min(vOpen.xy, vOpen.zw);
         float d = min(o.x, o.y), px = max(fwidth(d), 1e-4);
@@ -278,6 +278,7 @@ DropTint::Look DropTint::look(const char* world, const char* variant, const vec3
     const auto slides = [&](Look l) {
         for (const char* w : {"BRICKS", "RECYCLE", "ORIGAMI", "LANTERNS"}) l.slides = l.slides || std::strcmp(w, world) == 0;
         for (const char* w : {"BIOME", "ARCHITECT", "VECTOR"}) l.sides = l.sides || std::strcmp(w, world) == 0;
+        for (const char* w : {"RISOGRAPH", "SUMI", "BAUHAUS"}) l.paper = l.paper || std::strcmp(w, world) == 0;
         return l;
     };
     const Known* all = nullptr;
@@ -382,7 +383,7 @@ void DropTint::resolve() {
     Look l = asked_;
     if (l.others && l.way != SCALE && pick_ % (l.others + 1)) l.a = asked_.other[pick_ % (l.others + 1) - 1];
     const auto same = [](const vec3& a, const vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
-    if (made_ && l.on == look_.on && l.way == look_.way && l.drawn == look_.drawn && l.others == look_.others && l.slides == look_.slides && l.sides == look_.sides && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
+    if (made_ && l.on == look_.on && l.way == look_.way && l.drawn == look_.drawn && l.others == look_.others && l.slides == look_.slides && l.sides == look_.sides && l.paper == look_.paper && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
     made_ = true;
     look_ = l;
     for (int j = 0; j < ALONG; j++) {
@@ -867,6 +868,7 @@ void DropTint::paint(int w, int h, const float* m, float alpha) {
     ugl::set1f(prog_, "uCalm", look_.drawn == Look::CALM ? 1.f : 0.f);
     ugl::set1f(prog_, "uShine", look_.drawn == Look::SHINE ? 1.f : 0.f);
     ugl::set1f(prog_, "uHalo", HALO);
+    ugl::set1f(prog_, "uPaper", look_.paper ? 1.f : 0.f);
     ugl::set1f(prog_, "uGlow", look_.drawn == Look::GLOW || look_.drawn == Look::SOFT ? 1.f : 0.f);
     ugl::set1f(prog_, "uAlpha", alpha * smoothstepf(0.f, 1.f, amp_) * play_);
     ugl::set1i(prog_, "uOwn", 1);
