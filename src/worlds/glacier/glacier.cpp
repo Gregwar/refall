@@ -394,7 +394,7 @@ void GlacierWorld::onEvent(const GameEvent& ev, const Game& game) {
         for (const auto& c : ev.cells) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            melting_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), pieceMask(c), 0.f, MELT_STAGGER * std::fabs(c.x - 4.5f), lies_[c.y][c.x]});
+            melting_.push_back({p.x, p.y, std::clamp(c.type, 0, 6), pieceMask(c), 0.f, MELT_STAGGER * std::fabs(c.x - 4.5f), lies_[c.y][c.x], dropAt(c.x, c.y)});
         }
         // the rows over them come down
         bool gone[Game::H] = {};
@@ -416,34 +416,40 @@ void GlacierWorld::onEvent(const GameEvent& ev, const Game& game) {
         over_.clear();
         for (const auto& c : ev.cells)
             if (c.y >= 0 && c.y < Game::H && c.x >= 0 && c.x < Game::W) {
-                over_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), pieceMask(c), lies_[c.y][c.x]});
+                over_.push_back({c.x, c.y, std::clamp(c.type, 0, 6), pieceMask(c), lies_[c.y][c.x], dropAt(c.x, c.y)});
             }
         break;
     default: break;
     }
 }
 
-void GlacierWorld::cell(float x, float y, float half, int type, float alpha, int mode, int mask, float prog, float flash, float frost, const Lie* lie) {
+void GlacierWorld::cell(float x, float y, float half, int type, float drop, float alpha, int mode, int mask, float prog, float flash, float frost, const Lie* lie) {
     if (alpha <= 0.003f) return;
-    const vec3 c = hex(LOOKS[variant_].piece[std::clamp(type, 0, 6)]);
+    vec3 c = hex(LOOKS[variant_].piece[std::clamp(type, 0, 6)]);
+    if (drop > 0.f) { // (its ice is painted in sRGB)
+        // while it changes, its new ice grows in from the piece's faces (CELL_FS): the color it goes to, and in `frost` its type and how far it is
+        const bool turns = drop < 1.f && mode == 0 && frost <= 0.f, back = dropBlocks_->back;
+        if (turns) frost = -(1.f + type + 0.98f * (back ? 1.f - drop : drop));
+        c = ugl::toSrgb(blockColor(ugl::toLinear(c), type, !turns ? drop : back ? 0.f : 1.f));
+    }
     const Lie l = lie ? *lie : Lie{};
     cells_.push_back({{x, y, half, l.seed}, {c.x, c.y, c.z, alpha}, {(float)mode, prog, flash, frost}, {(float)mask, l.x, l.y, (float)l.rot}});
 }
 
 void GlacierWorld::buildBoard(const Game& g) {
-    for (const Melting& m : melting_) cell(m.x, m.y, 0.5f, m.type, 1.f, 2, m.mask, saturate((m.t - m.delay) / (MELT_T - 6.f * MELT_STAGGER)), 0.f, 0.f, &m.lie);
+    for (Melting& m : melting_) cell(m.x, m.y, 0.5f, m.type, m.drop = thrownAt(m.drop), 1.f, 2, m.mask, saturate((m.t - m.delay) / (MELT_T - 6.f * MELT_STAGGER)), 0.f, 0.f, &m.lie);
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
-            cell(p.x, p.y, 0.5f, c.type, layout::shown(p.y), 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash), 0.f, &lieAt(g, x, y));
+            cell(p.x, p.y, 0.5f, c.type, dropAt(x, y), layout::shown(p.y), 0, maskAt(g, x, y), 0.f, smoothstepf(0.94f, 1.f, c.flash), 0.f, &lieAt(g, x, y));
         }
     if (overT_ >= 0.f)
         for (const Over& o : over_) {
             const vec3 p = layout::cellPos((float)o.x, (float)o.y);
             const float r = (o.y - Game::HIDDEN) / (float)(Game::H - Game::HIDDEN);
-            cell(p.x, p.y, 0.5f, o.type, layout::shown(p.y), 0, o.mask, 0.f, 0.f, smoothstepf(r * 0.6f, r * 0.6f + 0.35f, overK_), &o.lie);
+            cell(p.x, p.y, 0.5f, o.type, o.drop, layout::shown(p.y), 0, o.mask, 0.f, 0.f, smoothstepf(r * 0.6f, r * 0.6f + 0.35f, overK_), &o.lie);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -458,7 +464,7 @@ void GlacierWorld::buildBoard(const Game& g) {
                 if (gc[i][1] < 0) continue;
                 const vec3 w = layout::cellPos((float)gc[i][0], (float)gc[i][1]);
                 const Lie l = lieOf(gp, gc[i], seedOf(laid_));
-                cell(w.x, w.y, 0.5f, p.type, 1.f, 1, maskOf(gc, i), 0.f, 0.f, 0.f, &l);
+                cell(w.x, w.y, 0.5f, p.type, dropLoose(), 1.f, 1, maskOf(gc, i), 0.f, 0.f, 0.f, &l);
             }
         }
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
@@ -466,7 +472,7 @@ void GlacierWorld::buildBoard(const Game& g) {
             if (c[i][1] < 0) continue;
             const vec3 w = layout::cellPos(c[i][0] + dx, c[i][1] + dy);
             const Lie l = lieOf(p, c[i], seedOf(laid_));
-            cell(w.x, w.y, 0.5f, p.type, 1.f, 0, maskOf(c, i), 0.f, 0.f, 0.f, &l);
+            cell(w.x, w.y, 0.5f, p.type, dropLoose(), 1.f, 0, maskOf(c, i), 0.f, 0.f, 0.f, &l);
         }
     }
     auto preview = [&](int type, vec2 at, float sc, float alpha) {
@@ -480,7 +486,7 @@ void GlacierWorld::buildBoard(const Game& g) {
         }
         for (int i = 0; i < 4; i++) {
             const Lie l = lieOf(Piece{type, 0, 0, 0}, c[i], seedOf(type * 11 + 5));
-            cell(at.x + (c[i][0] - (x0 + x1) * 0.5f) * sc, at.y - (c[i][1] - (y0 + y1) * 0.5f) * sc, 0.5f * sc, type, alpha, 0, maskOf(c, i), 0.f, 0.f, 0.f, &l);
+            cell(at.x + (c[i][0] - (x0 + x1) * 0.5f) * sc, at.y - (c[i][1] - (y0 + y1) * 0.5f) * sc, 0.5f * sc, type, dropLoose(), alpha, 0, maskOf(c, i), 0.f, 0.f, 0.f, &l);
         }
     };
     preview(g.holdType(), vec2{layout::HOLD_CENTER.x, layout::HOLD_CENTER.y}, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
@@ -794,6 +800,12 @@ void GlacierWorld::render(const Frame& f, GLuint fbo) {
         if (!cells_.empty()) {
             glUseProgram(progCell_);
             ugl::setMat(progCell_, "uVP", vp_);
+            vec3 from[7]; // (the ice a change leaves)
+            for (int i = 0; i < 7; i++) {
+                const vec3 own = hex(LOOKS[variant_].piece[i]);
+                from[i] = dropBlocks_ && dropBlocks_->back ? ugl::toSrgb(dropBlocks_->color[i]) : own;
+            }
+            glUniform3fv(ugl::U(progCell_, "uFrom"), 7, &from[0].x);
             set1f(progCell_, "uLit", 0.6f * sunK_);
             set3f(progCell_, "uLitC", hex(look.sun));
             set1f(progCell_, "uBridge", smoothstepf(0.2f, 0.9f, bridge));

@@ -51,7 +51,7 @@ inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, seed
 layout(location = 2) in vec4 aB; // colour, alpha
-layout(location = 3) in vec4 aC; // mode (0 block, 1 ghost, 2 melting), its progress, flash, frost
+layout(location = 3) in vec4 aC; // mode (0 block, 1 ghost, 2 melting), its progress, flash, frost (< 0: its ice changing, - its type + 1 .. 2)
 layout(location = 4) in vec4 aD; // its piece's neighbours (bits: left, right, below, above, then the corners), its place in the piece, its turn
 uniform mat4 uVP;
 out vec2 vL, vQ;
@@ -73,6 +73,7 @@ out vec4 frag;
 uniform float uBridge, uLit;
 uniform vec3 uBridgeInk, uLitC;
 uniform sampler2D uIce;
+uniform vec3 uFrom[7]; // the seven ices before the change under way (the drop's hit, its end)
 //COMMON
 const vec2 DAY = vec2(0.48, 0.877); // where the day comes from
 const vec3 COLD = vec3(0.93, 0.985, 1.0);
@@ -170,10 +171,19 @@ void main() {
     }
     vec2 n;
     float s = inside(p, 0.08, n);
+    // the drop's hit: new ice, of another colour, grows in from the piece's faces, a front of frost ahead of it
+    float line = 0.0;
+    if (vC.w < 0.0) {
+        vec4 t = tile(vQ);
+        float reach = s + 0.22 * (t.g - 0.5) + 0.10 * (t.a - 0.5), front = -0.08 + 0.72 * fract(-vC.w) / 0.98;
+        tint = mix(uFrom[int(-vC.w) - 1], tint, 1.0 - smoothstep(front - 0.05, front, reach));
+        line = exp(-pow((reach - front + 0.02) / 0.05, 2.0));
+    }
     vec3 c = matter(p, vQ, d, s, n, tint, aa);
+    c = mix(c, vec3(1.0), line * 0.75);
     c += uLitC * uLit * (0.5 + 0.5 * dot(n, DAY)) * (0.05 + 0.10 * exp(-d / 0.08));
     c = mix(c, vec3(1.0), vC.z * 0.30);
-    c = mix(c, vec3(0.80, 0.88, 0.95) * (0.55 + 0.45 * lum(c)), vC.w * 0.85);
+    c = mix(c, vec3(0.80, 0.88, 0.95) * (0.55 + 0.45 * lum(c)), max(vC.w, 0.0) * 0.85);
     if (mode == 2) c = mix(c, mix(tint, vec3(1.0), 0.6), melt * 0.7);
     c = mix(c, uBridgeInk, uBridge);
     float a = in_ * vB.a * (1.0 - smoothstep(0.75, 1.0, melt));
