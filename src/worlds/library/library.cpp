@@ -31,6 +31,7 @@
 #include <cstring>
 #include <ctime>
 
+#include "dropturn.hpp"
 #include "layout.hpp"
 #include "worlds/library/drops.hpp"
 #include "worlds/library/shaders.hpp"
@@ -535,10 +536,12 @@ TransitionHints LibraryWorld::hints() const {
 // The board's cells
 // =====================================================================================================
 
+vec3 LibraryWorld::paint(int type, float drop) const { return blockColor(lin(BLOCK_PAINT[type]), type, drop); }
+
 // A cell of the board: its part of its piece, one glossy toy shape (block(), shaders.hpp): a thin box, up to its border on the
 // sides where its piece goes on, a little short of it on the others. along / up / out: its frame (a toppling cell turns
 // it), k its size.
-void LibraryWorld::pushCell(std::vector<Inst>& out, int type, const vec3& c, const vec3& along, const vec3& up, float k, int same, float top, bool card) {
+void LibraryWorld::pushCell(std::vector<Inst>& out, int type, const vec3& c, const vec3& along, const vec3& up, float k, float drop, int same, float top, bool card) {
     const float g = 0.028f; // (the shader's GAP)
     const float x0 = same & SAME_L ? -0.5f : g - 0.5f, x1 = same & SAME_R ? 0.5f : 0.5f - g;
     const float y0 = same & SAME_D ? -0.5f : g - 0.5f, y1 = same & SAME_U ? 0.5f : 0.5f - g;
@@ -546,14 +549,16 @@ void LibraryWorld::pushCell(std::vector<Inst>& out, int type, const vec3& c, con
     const vec3 z = cross(along, up);
     const vec3 cc = c + along * ((x0 + x1) * 0.5f * k) + up * ((y0 + y1) * 0.5f * k) - z * d;
     const vec3 X = along * ((x1 - x0) * 0.5f * k), Y = up * ((y1 - y0) * 0.5f * k), Z = z * d;
-    const vec3 col = lin(BLOCK_PAINT[std::clamp(type, 0, 6)]);
+    type = std::clamp(type, 0, 6);
+    const float turn = dropturn::of(dropBlocks_, type, drop);
+    const vec3 col = paint(type, drop);
     Inst in;
     in.c[0] = cc.x; in.c[1] = cc.y; in.c[2] = cc.z; in.c[3] = (float)M_BLOCK;
     in.x[0] = X.x; in.x[1] = X.y; in.x[2] = X.z; in.x[3] = 0.f;
     in.y[0] = Y.x; in.y[1] = Y.y; in.y[2] = Y.z; in.y[3] = k;
     in.z[0] = Z.x; in.z[1] = Z.y; in.z[2] = Z.z; in.z[3] = std::min(1.f, layout::shown(top));
     in.col[0] = col.x; in.col[1] = col.y; in.col[2] = col.z; in.col[3] = card ? 1.f : 0.f;
-    in.e[0] = -100.f; in.e[1] = (float)same; in.e[2] = in.e[3] = 0.f;
+    in.e[0] = -100.f; in.e[1] = (float)same; in.e[2] = turn; in.e[3] = 0.f;
     out.push_back(in);
 }
 
@@ -733,7 +738,7 @@ void LibraryWorld::onEvent(const GameEvent& ev, const Game& game) {
             const uint32_t sd = cellSeed(c.x, c.y, type);
             full[c.y] = true;
             const vec3 bp = layout::cellPos((float)c.x, (float)c.y);
-            if (c.y >= 0) fx_.push_back({type, sd, bp, 0.f});
+            if (c.y >= 0) fx_.push_back({type, sd, bp, 0.f, dropAt(c.x, c.y)});
             // each line's books leave from some of its cells, in its pieces' colors
             if (c.y != lastRow) { lastRow = c.y; rowN++; }
             if (bookCell(c.x, rowBooks[c.y])) { fly(type, sd, bp, 0.02f * c.x + 0.12f * (rowN - 1)); i++; }
@@ -761,6 +766,7 @@ void LibraryWorld::onEvent(const GameEvent& ev, const Game& game) {
             Tumble t;
             t.type = std::clamp(c.type, 0, 6);
             t.seed = cellSeed(c.x, c.y, t.type);
+            t.drop = dropAt(c.x, c.y);
             t.p = layout::cellPos((float)c.x, (float)c.y);
             t.delay = 0.05f * (Game::H - 1 - c.y) + 0.15f * (hash32((uint64_t)(c.x * 31 + c.y)) & 255) / 255.f;
             t.v = vec3(rng_.range(-1.2f, 1.2f), rng_.range(-1.f, 1.f), rng_.range(-2.f, -0.5f));
@@ -805,7 +811,7 @@ void LibraryWorld::buildBoard(const Game& g) {
                     std::fabs(g.rowOffset(ny) - g.rowOffset(y)) < 1e-3f) same |= n[2];
             }
             cellSeed(x, y, c.type); // (its seed, for the book it may send)
-            pushCell(cells_, c.type, p, X, UP, 1.f, same, p.y);
+            pushCell(cells_, c.type, p, X, UP, 1.f, dropAt(x, y), same, p.y);
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -813,7 +819,7 @@ void LibraryWorld::buildBoard(const Game& g) {
         g.pieceCells(p, cells);
         const float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
         for (int i = 0; i < 4; i++)
-            pushCell(cells_, p.type, layout::cellPos(cells[i][0] + dx, cells[i][1] + dy), X, UP, 1.f, links(cells, i));
+            pushCell(cells_, p.type, layout::cellPos(cells[i][0] + dx, cells[i][1] + dy), X, UP, 1.f, dropLoose(), links(cells, i));
         // the ghost: the landing piece's outline, one firm line in its color
         Piece gp = p;
         gp.y = g.ghostY();
@@ -825,7 +831,7 @@ void LibraryWorld::buildBoard(const Game& g) {
                     if (c[0] == x && c[1] == y) return true;
                 return false;
             };
-            const vec3 col = lerp(lin(BLOCK_PAINT[p.type]), vec3(1.f), 0.35f);
+            const vec3 col = lerp(paint(p.type, dropLoose()), vec3(1.f), 0.35f);
             const float wpx = std::max(1.5f, 3.5f * height_ / 1080.f);
             const float h = 0.47f, z = 0.01f;
             for (auto& c : gc) {
@@ -863,7 +869,7 @@ void LibraryWorld::buildBoard(const Game& g) {
         }
         for (int i = 0; i < 4; i++) {
             const float ox = cells[i][0] - (minx + maxx) * 0.5f, oy = cells[i][1] - (miny + maxy) * 0.5f;
-            pushCell(cells_, type, vec3(center.x + ox * sc, center.y - oy * sc, 0.f), X, UP, sc, links(cells, i), 0.f, true);
+            pushCell(cells_, type, vec3(center.x + ox * sc, center.y - oy * sc, 0.f), X, UP, sc, dropLoose(), links(cells, i), 0.f, true);
         }
     };
     if (!g.over()) {
@@ -1244,14 +1250,15 @@ void LibraryWorld::render(const Frame& f, GLuint fbo) {
     // ---- A cleared row: its blocks shrink away where they stand.
     for (auto it = fx_.begin(); it != fx_.end();) {
         it->t += dt * clearPace_;
+        it->drop = thrownAt(it->drop);
         if (it->t > FX_T) { it = fx_.erase(it); continue; }
         if (!f.bare && it->t > 0.f) {
             // shrinking away into the well, as its books grow behind it, off to the shelves
             const float s = saturate(it->t / FX_T);
             const float k = 1.f - s * s * (3.f - 2.f * s);
-            if (k > 0.01f) pushCell(cells_, it->type, it->p, vec3(1, 0, 0), UP, k);
+            if (k > 0.01f) pushCell(cells_, it->type, it->p, vec3(1, 0, 0), UP, k, it->drop);
         } else if (!f.bare) {
-            pushCell(cells_, it->type, it->p, vec3(1, 0, 0), UP, 1.f);
+            pushCell(cells_, it->type, it->p, vec3(1, 0, 0), UP, 1.f, it->drop);
         }
         ++it;
     }
@@ -1266,7 +1273,7 @@ void LibraryWorld::render(const Frame& f, GLuint fbo) {
             const vec3 p = t.p + vec3(t.v.x * tt, t.v.y * tt - 7.f * tt * tt, t.v.z * tt);
             const float r = t.rotV * tt;
             const vec3 al(std::cos(r), std::sin(r), 0.f), up(-std::sin(r), std::cos(r), 0.f);
-            pushCell(cells_, t.type, p, al, up, 1.f);
+            pushCell(cells_, t.type, p, al, up, 1.f, t.drop);
         }
         ++it;
     }
@@ -1620,6 +1627,7 @@ void LibraryWorld::render(const Frame& f, GLuint fbo) {
         common(progSolid_, true);
         lighting(progSolid_, true);
         set1f(progSolid_, "uBoard", 1.f);
+        dropturn::from(progSolid_, dropBlocks_, [&](int i, float k) { return paint(i, k); });
         set3f(progSolid_, "uCardCol", P.card * (P.light ? 0.92f : 0.9f));
         set1f(progSolid_, "uWorld", 0.f);
         set1f(progSolid_, "uStackA", 0.f);

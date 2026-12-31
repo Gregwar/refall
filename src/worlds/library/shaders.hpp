@@ -14,6 +14,7 @@
 // HUD.
 #include <string>
 
+#include "dropturn.hpp"
 #include "ugl.hpp"
 
 namespace library_shaders {
@@ -292,6 +293,7 @@ const float GAP = 0.028;  // from the cell's border to its block
 bool nb(int m, int b) { return (m & b) != 0; }
 // How far `p` (from the cell's center, in cells) is inside its piece's outline, the corners of the piece rounded by `r`,
 // and the way out to the nearest edge.
+)" DROP_TURN_GLSL R"(
 float inside(vec2 p, int m, float r, out vec2 n) {
     vec4 e = vec4(p.x + 0.5, 0.5 - p.x, p.y + 0.5, 0.5 - p.y);
     bool L = !nb(m, 1), R = !nb(m, 2), D = !nb(m, 4), U = !nb(m, 8);
@@ -323,7 +325,8 @@ vec3 deeper(vec3 c) { return c * vec3(0.50, 0.42, 0.58) + vec3(0.004, 0.0, 0.016
 vec3 block() {
     int m = int(vE.y + 0.5), face = abs(vLN.x) > 0.5 ? 0 : abs(vLN.y) > 0.5 ? 1 : 2;
     vec2 sz = face == 0 ? vHalf.zy : face == 1 ? vHalf.xz : vHalf.xy, q = (face == 0 ? vL.zy : face == 1 ? vL.xz : vL.xy) * sz;
-    vec3 tint = vCol.rgb, ink = tint * vec3(0.07, 0.06, 0.1) + vec3(0.004, 0.003, 0.012), c;
+    // (the drop: another plastic, poured over it from its upper left corner)
+    vec3 tint = turned(vCol.rgb, vE.z, clamp(0.5 + 0.25 * (vL.x - vL.y), 0.0, 1.0), 0.5), ink = tint * vec3(0.07, 0.06, 0.1) + vec3(0.004, 0.003, 0.012), c;
     vec2 fw = fwidth(q);
     if (face == 2 && vLN.z > 0.0) {
         vec2 lo = vec2(nb(m, 1) ? -0.5 : GAP - 0.5, nb(m, 4) ? -0.5 : GAP - 0.5), hi = vec2(nb(m, 2) ? 0.5 : 0.5 - GAP, nb(m, 8) ? 0.5 : 0.5 - GAP);

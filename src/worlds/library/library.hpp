@@ -25,6 +25,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     void rehearseDrop(int k) override;
+    bool dropColors() const override { return true; }
     int variant() const override { return variant_; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
@@ -90,7 +91,8 @@ private:
     // a cell of the board, as a part of its piece's one shape (same: its neighbours in its piece, SAME_*; top: the height it
     // is seen at, fading over the well's; card: on one of the HUD's)
     enum { SAME_L = 1, SAME_R = 2, SAME_D = 4, SAME_U = 8, SAME_UL = 16, SAME_UR = 32, SAME_DL = 64, SAME_DR = 128 };
-    void pushCell(std::vector<Inst>& out, int type, const vec3& c, const vec3& along, const vec3& up, float k, int same = 0, float top = 0.f, bool card = false);
+    void pushCell(std::vector<Inst>& out, int type, const vec3& c, const vec3& along, const vec3& up, float k, float drop, int same = 0, float top = 0.f, bool card = false);
+    vec3 paint(int type, float drop) const; // a block's; drop: how far it has gone to the drop's color
 
     // ---- The collection: three big books for every cleared line, placed in the order they came along runs (a shelf,
     // or a row of piles on the floor), never moved again.
@@ -149,9 +151,9 @@ private:
     int booksFor();         // how many books the next cleared line sends (BOOKS_LINE x the pace, about)
     bool hookPlaced_ = false;
     // a cleared cell, swelling into light in the well
-    struct Fx { int type; uint32_t seed; vec3 p; float t; };
+    struct Fx { int type; uint32_t seed; vec3 p; float t, drop; };
     std::vector<Fx> fx_;
-    struct Tumble { int type; uint32_t seed; vec3 p, v; float t, delay, rotV; };
+    struct Tumble { int type; uint32_t seed; vec3 p, v; float t, delay, rotV, drop; };
     std::vector<Tumble> tumbles_;
     float levelOn_[8] = {}; // the lights: 0 the room's, 1 the mezzanine's, 2 the low bookcase's
 
