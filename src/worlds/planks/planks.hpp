@@ -31,6 +31,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -42,7 +43,7 @@ private:
     void push(const vec3& c, const vec3& size, const Q& q, const vec3& tint, float tintK, float seed, float stack,
               float grain, float mat = 0.f, float glow = 0.f, float fog = 0.f);
     // A cell of the well: three thick planks laid flat (a unit block centered on c, scaled by sc, turned by q).
-    void pushCell(const vec3& c, float sc, const Q& q, int type, float seed, float stack, float gap, int skipPlank = -1,
+    void pushCell(const vec3& c, float sc, const Q& q, int type, float drop, float seed, float stack, float gap, int skipPlank = -1,
                   float glow = 0.f, float top = 0.f); // (top: the height a stack's cell is seen at, paler over the well's)
     vec3 cellPlankPos(int k, vec3* size, Q* q) const; // the cell's k-th plank (unit cell)
     int cellPlanks() const;
@@ -62,6 +63,7 @@ private:
         float t = 0.f;            // since it landed
         int type = 0;
         bool painted = false;     // a quad's plank keeps its paint
+        float drop = 0.f;         // how much of the drop's color it came with (World::thrownAt)
         float seed = 0.f;
     };
     std::vector<planks_build::PDef> prog_[2];
@@ -82,20 +84,21 @@ private:
     struct Flight {
         int side = 0, idx = 0, type = 0;
         bool painted = false;
+        float drop = 0.f;         // how much of the drop's color it has
         vec3 p0{0, 0, 0}, runFrom{0, 0, 0}, slideTo{0, 0, 0};
         float t = 0.f, slideDur = 0.2f, runDur = 0.3f, arcDur = 1.2f, seed = 0.f, lane = -9.6f;
         int phase = 0;
     };
     std::vector<Flight> flights_;
-    struct ClearCell { int x, y, type; float seed, t, delay; };
+    struct ClearCell { int x, y, type; float seed, t, delay, drop; };
     std::vector<ClearCell> clearing_;
-    struct Fall { vec3 p, v; Q q0, q1; float t, delay, seed; int type; float sc; bool stackCell; };
+    struct Fall { vec3 p, v; Q q0, q1; float t, delay, seed; int type; float sc; bool stackCell; float drop; };
     std::vector<Fall> falls_;    // game over: the stack's cells dropping into the plinth
     void updateFlights(float dt);
     int hookLines_ = 0;
 
     // ---- The village's game over: every plank topples, from the top down.
-    struct Topple { vec3 p0, p1; Q q0, q1; int type; bool painted; float seed, delay, dur, t; };
+    struct Topple { vec3 p0, p1; Q q0, q1; int type; bool painted; float seed, delay, dur, t, drop; };
     std::vector<Topple> topple_;
     float toppleFade_ = 0.f;
     bool toppled_ = false;
@@ -128,7 +131,7 @@ private:
     // ---- Song, variant.
     int variant_ = 0;
     uint64_t seed_ = 1;
-    vec3 pieceTint(int type) const; // linear
+    vec3 pieceTint(int type, float k) const; // linear; k: how far it has changed for the drop's color
     vec3 backdrop() const;
 
     // ---- Staging: continuous level 0 calm .. 2 peak.

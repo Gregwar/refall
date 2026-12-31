@@ -381,7 +381,7 @@ PlanksWorld::~PlanksWorld() {
 // Song, level
 // =====================================================================================================
 
-vec3 PlanksWorld::pieceTint(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
+vec3 PlanksWorld::pieceTint(int t, float k) const { return blockColor(lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]), t, k); }
 
 vec3 PlanksWorld::backdrop() const {
     const VariantDef& V = VARIANTS[variant_];
@@ -486,10 +486,11 @@ void PlanksWorld::push(const vec3& c, const vec3& size, const Q& q, const vec3& 
                      {q.x, q.y, q.z, q.w}, {stack, glow, fog, grain}});
 }
 
-void PlanksWorld::pushCell(const vec3& c, float sc, const Q& q, int type, float seed, float stack, float gap,
+void PlanksWorld::pushCell(const vec3& c, float sc, const Q& q, int type, float drop, float seed, float stack, float gap,
                               int skipPlank, float glow, float top) {
     const VariantDef& V = VARIANTS[variant_];
-    const vec3 tint = layout::over(pieceTint(type), top);
+    const float turn = dropturn::of(dropBlocks_, type, drop);
+    const vec3 tint = layout::over(pieceTint(type, drop), top);
     const int n = cellPlanks();
     for (int k = 0; k < n; k++) {
         if (k == skipPlank) continue;
@@ -499,7 +500,7 @@ void PlanksWorld::pushCell(const vec3& c, float sc, const Q& q, int type, float 
         // the courses loose (a piece held in the hand), settling when it locks
         p.y += gap * (float)(k - 1) * 3.f;
         push(c + qRot(q, p * sc), size * sc, qMul(q, qk), tint, V.pieceK, hashf((uint32_t)(seed * 1e6f) + k * 7919u),
-             stack, V.grain, 0.f, glow);
+             stack, V.grain, 0.f, turn < 0.f ? turn : glow);
     }
 }
 
@@ -546,7 +547,7 @@ void PlanksWorld::onEvent(const GameEvent& ev, const Game& game) {
                 if (c.y != y) continue;
                 const float seed = seeds_[y][c.x] > 0.f ? seeds_[y][c.x] : 0.5f;
                 // the cell tips back into the board, a domino wave from the middle out
-                clearing_.push_back({c.x, y, std::clamp(c.type, 0, 6), seed, 0.f, 0.035f * std::fabs(c.x - 4.5f) + 0.03f * rowK});
+                clearing_.push_back({c.x, y, std::clamp(c.type, 0, 6), seed, 0.f, 0.035f * std::fabs(c.x - 4.5f) + 0.03f * rowK, dropAt(c.x, y)});
                 // its middle plank is pushed out sideways and flies to the village
                 const int side = c.x < 5 ? 0 : 1;
                 ensureProgram(side, reserved_[side] + 1);
@@ -556,6 +557,7 @@ void PlanksWorld::onEvent(const GameEvent& ev, const Game& game) {
                 slots_[side][f.idx].state = 1;
                 f.type = std::clamp(c.type, 0, 6);
                 f.painted = quadClear;
+                f.drop = dropAt(c.x, y);
                 f.seed = hashf((uint32_t)(seed * 1e6f) + (uint32_t)PUSHED * 7919u);
                 vec3 sz;
                 Q qq;
@@ -627,6 +629,7 @@ void PlanksWorld::onEvent(const GameEvent& ev, const Game& game) {
             f.type = std::clamp(c.type, 0, 6);
             f.sc = 1.f;
             f.stackCell = true;
+            f.drop = dropAt(c.x, c.y);
             falls_.push_back(f);
         }
         toppleVillage();
@@ -882,6 +885,7 @@ void PlanksWorld::toppleVillage() {
             t.q1 = qMul(qYaw(rng_.range(-PI, PI)), qAxis(vec3(1, 0, 0), PI * 0.5f));
             t.type = sl.type;
             t.painted = sl.painted;
+            t.drop = sl.drop;
             t.seed = sl.seed;
             t.delay = 0.5f + (maxH - d.h) * 0.07f + rng_.range(0.f, 0.25f);
             t.dur = std::clamp(std::sqrt(2.f * h / 14.f) + 0.25f, 0.35f, 1.4f);
@@ -907,6 +911,7 @@ void PlanksWorld::updateFlights(float dt) {
                 s.t = 0.f;
                 s.type = f.type;
                 s.painted = f.painted;
+                s.drop = f.drop;
                 s.seed = f.seed;
             }
         }
@@ -932,16 +937,17 @@ void PlanksWorld::buildVillage() {
             if (sl.state != 2) continue;
             const pb::PDef d = placed(s, (int)i, true);
             const float haze = saturate((-d.c.z - 52.f) / 150.f) * 0.75f;
-            push(d.c, size, d.q, pieceTint(sl.type), slotTintK(sl.painted), sl.seed, 0.f, V.grain, 0.f, glowAll_ * 0.5f, haze);
+            push(d.c, size, d.q, pieceTint(sl.type, sl.drop), slotTintK(sl.painted), sl.seed, 0.f, V.grain, 0.f, glowAll_ * 0.5f, haze);
         }
     // the planks flying from the well: pushed back into the board, out from under it behind the well (low, under the
     // HUD's columns), then an arc away from the camera to their place
-    for (const Flight& f : flights_) {
+    for (Flight& f : flights_) {
+        f.drop = thrownAt(f.drop); // (cleared in a drop, a plank keeps its color)
         if (f.phase == 0) {
             if (bare_) continue;
             const float u = saturate(f.t / f.slideDur);
             const vec3 pos = f.p0 + vec3(0.f, 0.f, -1.6f * u * u);
-            push(pos, vec3(SLAB_L, SLAB_H, SLAB_D), Q{}, pieceTint(f.type), V.pieceK, f.seed, -1.f, V.grain);
+            push(pos, vec3(SLAB_L, SLAB_H, SLAB_D), Q{}, pieceTint(f.type, f.drop), V.pieceK, f.seed, -1.f, V.grain);
             continue;
         }
         vec3 pos;
@@ -965,7 +971,7 @@ void PlanksWorld::buildVillage() {
             q = qSlerp(Q{}, d.q, smoother(u));
             sc = lerpf(1.25f, pb::LC, k);
         }
-        push(pos, vec3(1.f, PW, PT) * sc, q, pieceTint(f.type), lerpf(V.pieceK, slotTintK(f.painted), k), f.seed, 0.f, V.grain);
+        push(pos, vec3(1.f, PW, PT) * sc, q, pieceTint(f.type, f.drop), lerpf(V.pieceK, slotTintK(f.painted), k), f.seed, 0.f, V.grain);
     }
     // game over: the village's planks toppling and lying on the table (fading when a new game starts)
     for (const Topple& t : topple_) {
@@ -974,7 +980,7 @@ void PlanksWorld::buildVillage() {
         p.y = lerpf(t.p0.y, t.p1.y, u * u);
         const Q q = qSlerp(t.q0, t.q1, smoother(u));
         const float haze = saturate((-p.z - 52.f) / 150.f) * 0.75f;
-        push(p, size, q, pieceTint(t.type), slotTintK(t.painted), t.seed, 0.f, V.grain, 0.f, 0.f, std::max(haze, toppleFade_));
+        push(p, size, q, pieceTint(t.type, t.drop), slotTintK(t.painted), t.seed, 0.f, V.grain, 0.f, 0.f, std::max(haze, toppleFade_));
     }
 }
 
@@ -1018,24 +1024,26 @@ void PlanksWorld::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - off) + vec3(0.f, 0.f, -0.5f + press_[y][x]);
             const float st = settle_[y][x];
             const float gap = st < 0.25f ? 0.0035f * (1.f - easeOutBack(saturate(st / 0.25f), 2.2f)) : 0.f;
-            pushCell(p, 1.f, id, c.type, seeds_[y][x] > 0.f ? seeds_[y][x] : 0.3f, 1.f, gap, -1, 0.f, p.y);
+            pushCell(p, 1.f, id, c.type, dropAt(x, y), seeds_[y][x] > 0.f ? seeds_[y][x] : 0.3f, 1.f, gap, -1, 0.f, p.y);
         }
     // the cleared rows: the cells tipping back into the board (their middle plank already gone)
-    for (const ClearCell& cc : clearing_) {
+    for (ClearCell& cc : clearing_) {
+        cc.drop = thrownAt(cc.drop);
         const float u = saturate((cc.t - cc.delay) / 0.4f);
         const vec3 base = layout::cellPos((float)cc.x, (float)cc.y) + vec3(0.f, 0.f, -0.5f);
         // tips back about its foot's back edge, and slides into the board
         const vec3 pivot = base + vec3(0.f, -0.5f, -0.5f);
         const Q q = qAxis(vec3(1, 0, 0), -0.5f * smoothstepf(0.f, 0.7f, u));
         const vec3 c = pivot + qRot(q, base - pivot) + vec3(0.f, 0.f, -1.25f * u * u);
-        pushCell(c, 1.f, q, cc.type, cc.seed, -1.f, 0.f, PUSHED);
+        pushCell(c, 1.f, q, cc.type, cc.drop, cc.seed, -1.f, 0.f, PUSHED);
     }
     // game over: the stack's cells drop into the plinth
-    for (const Fall& f : falls_) {
+    for (Fall& f : falls_) {
+        f.drop = thrownAt(f.drop);
         const float t = std::max(0.f, f.t - f.delay);
         const vec3 p = f.p + vec3(0.f, -0.5f * 22.f * t * t, -0.3f * t);
         const Q q = qSlerp(f.q0, f.q1, saturate(t * 2.f));
-        pushCell(p, f.sc, q, f.type, f.seed, -2.f, 0.f);
+        pushCell(p, f.sc, q, f.type, f.drop, f.seed, -2.f, 0.f);
     }
 
     // the falling piece: its courses a little loose, held off the board
@@ -1051,7 +1059,7 @@ void PlanksWorld::buildBoard(const Game& g) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy) + vec3(0.f, 0.f, -0.5f + HOLD_Z);
             const float seed = 0.001f + hashf((uint32_t)(lockCount_ * 7717 + (c[0] - minx) * 31 + (c[1] - miny) * 131));
-            pushCell(w, 1.f, id, pc.type, seed, 1.f, 0.0035f);
+            pushCell(w, 1.f, id, pc.type, dropLoose(), seed, 1.f, 0.0035f);
         }
         // the ghost: a fine outline on the board where it will land
         Piece gp = pc;
@@ -1142,7 +1150,7 @@ void PlanksWorld::buildBoard(const Game& g) {
         for (int i = 0; i < 4; i++) {
             const auto& c = cells[i];
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
-            pushCell(vec3(px, py, -0.5f * sc), sc, id, type, 0.11f + 0.17f * i + 0.05f * type, 0.f, 0.f, -1, 0.f);
+            pushCell(vec3(px, py, -0.5f * sc), sc, id, type, dropLoose(), 0.11f + 0.17f * i + 0.05f * type, 0.f, 0.f, -1, 0.f);
             if (dim > 0.f)
                 for (size_t k = inst_.size() - cellPlanks(); k < inst_.size(); k++) inst_[k].e[2] = dim;
         }
@@ -1620,6 +1628,7 @@ void PlanksWorld::render(const Frame& f, GLuint fbo) {
     common(progPlank_);
     shadowUniforms(progPlank_);
     setMat(progPlank_, "uVP", vp_);
+    dropturn::from(progPlank_, dropBlocks_, [&](int i, float k) { return pieceTint(i, k); });
     setMat(progPlank_, "uView", view_);
     glActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D, aoT_[0].tex);
