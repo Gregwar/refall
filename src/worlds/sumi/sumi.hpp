@@ -26,6 +26,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -39,10 +40,10 @@ private:
     // the blossoms opening along them once the brush has passed.
     struct BranchSeg { vec2 a, b; float width, t0, dur, dry, taper, seed; };
     struct Blossom { vec2 pos; float size, rot, t0, seed; int style; }; // style 0 accent wash, 1 ink outline, 2 bud
-    struct Drop { vec2 pos, vel; float size, grow, age, life, alpha, seed; vec3 col; };
+    struct Drop { vec2 pos, vel; float size, grow, age, life, alpha, seed; vec3 col; int type; float drop; };
     struct Stroke { vec2 a, b; float width, age, draw, hold, fade, dry, taper, dens, seed, wellFade; vec3 col; };
     struct Stamp { vec2 pos; float size, rot, age, life, seed; };
-    struct Dying { int x, y, type, mask; float t, delay, dur; vec2 nc; float seed; };
+    struct Dying { int x, y, type, mask; float t, delay, dur; vec2 nc; float seed; float drop = 0.f; }; // (drop: how much of the drop's color it has, World::thrownAt)
     // Per board cell: which lock it came from (cells of one piece join into one brushed shape) and the origin
     // of its ink texture, so a piece keeps its brushwork when rows collapse.
     struct InkCell { int id = -1, type = -1; vec2 nc; };
@@ -51,7 +52,10 @@ private:
     void createTargets();
     void destroyTargets();
     void addBlock(std::vector<Sprite>& out, vec2 pos, int type, int mask, float scale, vec2 nc, float seed,
-                  float wet, float age, float dissolve, float alpha, int kind = K_BLOCK);
+                  float wet, float age, float dissolve, float alpha, float drop, int kind = K_BLOCK);
+    // The ink that reads as a type's drop color, on the paper or turned to its negative (onDark).
+    vec3 dropInk(int type) const;
+    float onDark() const;
     void collectBoard(const Game& game, const MusicState& music, std::vector<Sprite>& out);
     void adoptStack(const Game& game);
     // bare: the landscape's own ink only (a break: no well, no seal, no traces of the game).

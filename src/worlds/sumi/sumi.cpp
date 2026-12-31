@@ -493,6 +493,7 @@ void SumiWorld::onEvent(const GameEvent& ev, const Game&) {
             d.t = 0; d.delay = order * 0.018f; d.dur = 0.42f;
             d.nc = known ? ic.nc : v2(c.x + 13.7f, -(float)c.y + 5.1f);
             d.seed = known ? (float)(ic.id % 97) : 3.f;
+            d.drop = dropAt(c.x, c.y);
             dying_.push_back(d);
             // ink lifting off into the water: a few specks that drift and diffuse
             vec3 p = cellPos((float)c.x, (float)c.y);
@@ -510,6 +511,8 @@ void SumiWorld::onEvent(const GameEvent& ev, const Game&) {
                 dr.alpha = rng_.range(0.2f, 0.35f);
                 dr.seed = rng_.range(0.f, 100.f);
                 dr.col = col;
+                dr.type = c.type;
+                dr.drop = d.drop;
                 drops_.push_back(dr);
             }
         }
@@ -564,6 +567,7 @@ void SumiWorld::onEvent(const GameEvent& ev, const Game&) {
             d.t = 0; d.delay = 0.3f + (c.y - topRow) * 0.12f + std::fabs(c.x - 4.5f) * 0.03f; d.dur = 1.2f;
             d.nc = known ? ic.nc : v2(c.x + 13.7f, -(float)c.y + 5.1f);
             d.seed = known ? (float)(ic.id % 97) : 3.f;
+            d.drop = dropAt(c.x, c.y);
             // pieces stay joined while they fade
             for (auto& o : ev.cells) {
                 if (o.y < 0 || o.y >= Game::H || o.x < 0 || o.x >= Game::W) continue;
@@ -667,6 +671,7 @@ void SumiWorld::simulate(const Game&, const MusicState& music, float dt, float w
     for (size_t i = 0; i < drops_.size();) {
         Drop& d = drops_[i];
         d.age += wdt;
+        d.drop = thrownAt(d.drop);
         if (d.age > d.life) { drops_[i] = drops_.back(); drops_.pop_back(); continue; }
         if (d.age > 0) {
             d.vel = mul(d.vel, std::exp(-1.8f * wdt));
@@ -687,6 +692,7 @@ void SumiWorld::simulate(const Game&, const MusicState& music, float dt, float w
     }
     for (size_t i = 0; i < dying_.size();) {
         dying_[i].t += dt * clearPace_;
+        dying_[i].drop = thrownAt(dying_[i].drop);
         if (dying_[i].t > dying_[i].delay + dying_[i].dur) { dying_[i] = dying_.back(); dying_.pop_back(); continue; }
         i++;
     }
@@ -694,8 +700,25 @@ void SumiWorld::simulate(const Game&, const MusicState& music, float dt, float w
 
 // ---------------------------------------------------------------- sprites
 
+float SumiWorld::onDark() const {
+    const float k = smoothstepf(0.f, 0.6f, invT_);
+    return std::fabs(neg_ - (inverted_ ? k : 1.f - k));
+}
+
+vec3 SumiWorld::dropInk(int type) const {
+    const vec3 c = ugl::toSrgb(blockColor(vec3(0.f), type, 1.f));
+    const vec3 print(c.x / std::max(paperCol_.x, 0.1f), c.y / std::max(paperCol_.y, 0.1f), c.z / std::max(paperCol_.z, 0.1f));
+    const float dark = onDark();
+    if (dark <= 0.f) return print;
+    // (POST_FS's negative undone: the lightness that comes back as this one, its hue as strong again)
+    const auto light = [](const vec3& v) { return 0.299f * v.x + 0.587f * v.y + 0.114f * v.z; };
+    const float y = light(c), lo = light(lacquer_), hi = light(ivory_);
+    const float back = 0.94f - 0.84f * std::pow(saturate((y - lo) / std::max(hi - lo, 0.1f)), 1.f / 1.15f);
+    return lerp(print, (vec3(back) + (c - vec3(y)) * (1.f / 0.85f)) * (1.f / 0.93f), dark);
+}
+
 void SumiWorld::addBlock(std::vector<Sprite>& out, vec2 pos, int type, int mask, float scale, vec2 nc, float seed,
-                        float wet, float age, float dissolve, float alpha, int kind) {
+                        float wet, float age, float dissolve, float alpha, float drop, int kind) {
     Sprite s;
     s.x = pos.x;
     s.y = pos.y;
@@ -704,7 +727,7 @@ void SumiWorld::addBlock(std::vector<Sprite>& out, vec2 pos, int type, int mask,
     s.kind = (float)kind;
     s.seed = seed;
     s.alpha = alpha;
-    s.c[0] = (float)type; s.c[1] = (float)mask; s.c[2] = wet; s.c[3] = scale;
+    s.c[0] = (float)type + 0.9f * drop; s.c[1] = (float)mask; s.c[2] = wet; s.c[3] = scale;
     s.d[0] = age; s.d[1] = dissolve; s.d[2] = nc.x; s.d[3] = nc.y;
     out.push_back(s);
 }
@@ -792,7 +815,7 @@ void SumiWorld::collectScenery(const MusicState& music, std::vector<Sprite>& out
         float k = d.age / d.life;
         float r = d.size * (1.f + d.grow * std::sqrt(k));
         float a = d.alpha * (1.f - k) * (1.f - k) * smoothstepf(0.f, 0.08f, d.age);
-        put(d.pos.x, d.pos.y, r, r, 0, K_DROP, d.seed, a * 0.8f, d.col, 0.f, 0.6f, 0, 0, 0);
+        put(d.pos.x, d.pos.y, r, r, 0, K_DROP, d.seed, a * 0.8f, d.drop > 0.f ? lerp(d.col, dropInk(d.type), d.drop) : d.col, 0.f, 0.6f, 0, 0, 0);
     }
     for (const Stamp& s : stamps_) {
         if (s.age < 0) continue;
@@ -859,12 +882,12 @@ void SumiWorld::collectBoard(const Game& g, const MusicState&, std::vector<Sprit
             float seed = known ? (float)(ic.id % 97) : 3.f;
             float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : -1.f;
             float wet = age >= 0.f ? 0.6f * std::exp(-age * 2.5f) : 0.f;
-            addBlock(out, v2(p.x, p.y), c.type, mask, 1.f, nc, seed, wet, age, 0.f, layout::shown(p.y));
+            addBlock(out, v2(p.x, p.y), c.type, mask, 1.f, nc, seed, wet, age, 0.f, layout::shown(p.y), dropAt(x, y));
         }
     for (const Dying& d : dying_) {
         float k = saturate((d.t - d.delay) / d.dur);
         vec3 p = cellPos((float)d.x, (float)d.y);
-        addBlock(out, v2(p.x, p.y), d.type, d.mask, 1.f, d.nc, d.seed, 0.f, -1.f, k, (1.f - k * k) * layout::shown(p.y));
+        addBlock(out, v2(p.x, p.y), d.type, d.mask, 1.f, d.nc, d.seed, 0.f, -1.f, k, (1.f - k * k) * layout::shown(p.y), d.drop);
     }
     // Mask of a piece's own cells (for the falling piece, its ghost and the previews).
     auto pieceMask = [](int cells[4][2], int i) {
@@ -900,7 +923,7 @@ void SumiWorld::collectBoard(const Game& g, const MusicState&, std::vector<Sprit
             for (int i = 0; i < 4; i++) {
                 vec3 w = cellPos((float)gc[i][0], (float)gc[i][1]);
                 vec2 nc = add(shift, v2((float)(cells[i][0] - minX), (float)-(cells[i][1] - minY)));
-                addBlock(out, v2(w.x, w.y), p.type, pieceMask(gc, i), 1.f, nc, seed, 0.f, -1.f, 0.f, 1.f, K_GHOST);
+                addBlock(out, v2(w.x, w.y), p.type, pieceMask(gc, i), 1.f, nc, seed, 0.f, -1.f, 0.f, 1.f, dropLoose(), K_GHOST);
             }
         }
         float dx = g.pieceVisualX() - p.x, dy = g.pieceVisualY() - p.y;
@@ -908,7 +931,7 @@ void SumiWorld::collectBoard(const Game& g, const MusicState&, std::vector<Sprit
             if (cells[i][1] < 0) continue;
             vec3 w = cellPos(cells[i][0] + dx, cells[i][1] + dy);
             vec2 nc = add(shift, v2((float)(cells[i][0] - minX), (float)-(cells[i][1] - minY)));
-            addBlock(out, v2(w.x, w.y), p.type, pieceMask(cells, i), 1.f, nc, seed, 1.f, -1.f, 0.f, 1.f);
+            addBlock(out, v2(w.x, w.y), p.type, pieceMask(cells, i), 1.f, nc, seed, 1.f, -1.f, 0.f, 1.f, dropLoose());
         }
     }
     // Previews: hold on the left, the next queue on the right.
@@ -924,14 +947,14 @@ void SumiWorld::collectBoard(const Game& g, const MusicState&, std::vector<Sprit
         for (int i = 0; i < 4; i++) {
             vec2 pos = v2(center.x + (cells[i][0] - (minx + maxx) * 0.5f) * sc, center.y - (cells[i][1] - (miny + maxy) * 0.5f) * sc);
             vec2 nc = v2(cells[i][0] + type * 7.3f, -(float)cells[i][1] + type * 3.1f);
-            addBlock(out, pos, type, pieceMask(cells, i), sc, nc, (float)type * 5.f, 0.f, -1.f, 0.f, alpha);
+            addBlock(out, pos, type, pieceMask(cells, i), sc, nc, (float)type * 5.f, 0.f, -1.f, 0.f, alpha, dropLoose());
         }
     };
     if (g.holdType() >= 0)
         preview(g.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), g.holdUsed() ? 0.32f : 1.f);
     for (int i = 0; i < 3; i++) {
         const vec3 c = layout::nextCenter(i);
-        if (g.next(i) >= 0) preview(g.next(i), v2(c.x, c.y), layout::previewScale(i), i == 0 ? 1.f : 0.8f);
+        if (g.next(i) >= 0) preview(g.next(i), v2(c.x, c.y), layout::previewScale(i), i == 0 ? 1.f : lerpf(0.8f, 1.f, dropLoose()));
     }
 }
 
@@ -1223,11 +1246,10 @@ void SumiWorld::render(const Frame& f, GLuint fbo) {
         float pc[21];
         for (int i = 0; i < 7; i++) { pc[i * 3] = piece_[i].x; pc[i * 3 + 1] = piece_[i].y; pc[i * 3 + 2] = piece_[i].z; }
         glUniform3fv(U(progSprite_, "uPiece"), 7, pc);
+        for (int i = 0; i < 7; i++) { const vec3 c = dropInk(i); pc[i * 3] = c.x; pc[i * 3 + 1] = c.y; pc[i * 3 + 2] = c.z; }
+        glUniform3fv(U(progSprite_, "uDrop"), 7, pc);
     }
-    {
-        const float k = smoothstepf(0.f, 0.6f, invT_);
-        set1f(progSprite_, "uOnDark", std::fabs(neg_ - (inverted_ ? k : 1.f - k)));
-    }
+    set1f(progSprite_, "uOnDark", onDark());
     set3f(progSprite_, "uVermDark", verm_ * vec3(0.62f, 0.55f, 0.6f));
     if (f.bare) set2f(progSprite_, "uWell", -1.f, -1.f);
     else set2f(progSprite_, "uWell", WELL_HX, WELL_HY);
