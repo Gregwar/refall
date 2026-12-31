@@ -30,6 +30,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
@@ -208,11 +209,17 @@ private:
         vec2 p{0, 0}, v{0, 0};
         float age = 0.f, life = 3.f, size = 0.1f, bright = 1.f, seed = 0.f;
         vec3 col{1.f};
+        int type = -1;  // a block's: its color, `own` of it in col, `drop` of the drop's (World::thrownAt)
+        float own = 0.f, drop = 0.f;
         int kind = 0;   // 0 drifting, 1 flying along a curve to the creature, 3 a hard drop's bubbles
         vec2 from{0, 0}, ctl{0, 0}, to{0, 0};
     };
     std::vector<Mote> motes_;
     void addMote(const Mote& m);
+    vec3 moteColor(const Mote& m) const {
+        const vec3& own = pal_.piece[m.type < 0 ? 0 : m.type];
+        return m.col + (blockColor(own, m.type, m.drop) - own) * m.own;
+    }
 
     // ---- Pieces.
     struct CellInst { float a[4], b[4], c[4]; };
@@ -222,7 +229,7 @@ private:
     void syncIds(const Game& g);
     void cell(float x, float y, float half, int mask, const vec3& tint, float alpha, int mode, float erase, float shine);
     void buildBoard(const Game& g);
-    struct Fading { float x, y; int type, mask; float t; };
+    struct Fading { float x, y; int type, mask; float t; float drop = 0.f; };
     std::vector<Fading> fading_, overCells_;
     struct SpriteInst { float a[4], b[4], c[4]; };
     std::vector<SpriteInst> sprites_;
