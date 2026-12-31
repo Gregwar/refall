@@ -161,27 +161,38 @@
     {"FRACTAL:OBSIDIAN", {true, {1.00f, 0.94f, 0.81f}}},                            // a warm white
     {"FRACTAL:RAINBOW", {true, {1.00f, 0.71f, 0.36f}, {0.80f, 0.49f, 1.00f}, DropTint::RISING}}, // its warm lines, its violet
     {"FRACTAL:MIDNIGHT", {true, {0.50f, 0.55f, 1.00f}, {0.91f, 0.52f, 0.94f}, DropTint::RISING}},
-    {"GLACIER:DEEP", {true, {0.60f, 0.36f, 1.00f}, {0.25f, 0.58f, 1.00f}, DropTint::ACROSS}}, // its violet, its blue
     {"GLACIER:ICE", {true, {0.17f, 0.82f, 0.80f}, {0.30f, 0.60f, 1.00f}, DropTint::ACROSS}}, // its two ices
-    {"ISLANDS:PINK HOUR", {true, {1.00f, 0.54f, 0.53f}}},                           // a coral pink
     {"ISLANDS:MOONLIGHT", {true, {1.00f, 0.94f, 0.81f}}},                           // the moon
-    {"MANGA:AKA", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // as SHONEN
     {"MANGA:AI", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // as SHONEN
-    {"MANGA:YORU", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // as SHONEN
     {"MANGA:NEWSPRINT", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // as SHONEN
     {"SWISS POSTER:GRAND SOM", {true, {0.12f, 0.48f, 0.34f}, {0.91f, 0.60f, 0.07f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // its firs, its sun
     {"SWISS POSTER:AUTUMN VALLEY", {true, {0.16f, 0.42f, 0.33f}, {0.90f, 0.49f, 0.13f}, DropTint::POSTER, 0.00f}}, // its firs, its larches
     {"SWISS POSTER:WINTER MORNING", {true, {0.17f, 0.38f, 0.64f}, {0.93f, 0.63f, 0.19f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // its train, its windows
-    {"TILES:TRENCADIS", {true, {0.80f, 0.25f, 0.16f}, {0.94f, 0.71f, 0.16f}, DropTint::POSTER, 0.72f, DropTint::Look::GOLD}}, // its red and its yellow
     {"CELESTIAL OCEAN:ICE MOON", {true, {0.08f, 0.84f, 0.77f}, {0.94f, 0.98f, 1.00f}, DropTint::RISING}}, // turquoise and white
     {"CELESTIAL OCEAN:MIDNIGHT", {true, {0.35f, 0.51f, 1.00f}, {0.94f, 0.96f, 1.00f}, DropTint::RISING}}, // blue and white
     {"MEGACITY:AURORA", {true, {0.66f, 0.45f, 1.00f}, {1.00f, 0.56f, 0.43f}, DropTint::RISING}}, // its violet, its warm lights
     {"ARCHITECT:TROPICS", {true, {1.00f, 0.70f, 0.11f}, {0.82f, 0.81f, 0.78f}, DropTint::POSTER, 0.72f, DropTint::Look::GOLD}}, // its cranes' hooks, light concrete
     {"ARCHITECT:PINEWOOD", {true, {0.92f, 0.38f, 0.22f}, {0.82f, 0.81f, 0.78f}, DropTint::POSTER}}, // its cranes, light concrete
     {"MEGACITY:NEON", {true, {1.00f, 0.36f, 0.75f}, {0.13f, 0.83f, 0.70f}, DropTint::POSTER, 0.60f}}, // its pink, its green
-    {"WATERCOLOR:STORM GREY", {true, {0.93f, 0.61f, 0.18f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::GOLD}}, // a gold wash against its blue
     {"VECTOR:LUNA", {true, {1.00f, 0.42f, 0.56f}, {0.31f, 0.88f, 0.48f}, DropTint::POSTER, 0.75f, DropTint::Look::GLOW}}, // the green and the pink of its rings
     {"CRYSTAL CAVE:AMETHYST", {true, {1.00f, 0.49f, 0.82f}}},                       // the pink of its crystals
     {"RISOGRAPH:TEAL & YELLOW", {true, {0.08f, 0.60f, 0.59f}, {0.96f, 0.78f, 0.12f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // its two inks
     {"WATERCOLOR:PROVENCE LAVENDER", {true, {0.45f, 0.71f, 0.36f}, {0.75f, 0.64f, 0.96f}, DropTint::POSTER, 0.00f}}, // its fields' green, its lavender
     {"VECTOR:PEACOCK", {true, {0.19f, 0.80f, 0.50f}, {0.95f, 0.36f, 0.93f}, DropTint::POSTER, 0.75f, DropTint::Look::GLOW}}, // its magenta, its green
+    {"CORAL REEF:OUTER REEF", {true, {1.00f, 0.50f, 0.60f}}},                       // a coral pink
+    {"CRYSTAL CAVE:ICE", {true, {1.00f, 0.82f, 0.29f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // the yellow of its crystals
+    {"ISLANDS:PINK HOUR", {true, {0.96f, 0.80f, 0.41f}, {1.00f, 0.54f, 0.53f}, DropTint::RISING}}, // the yellow of its sand, a coral pink
+    {"MANGA:AKA", {true, {0.94f, 0.41f, 0.31f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // the red of its page
+    {"RISOGRAPH:YELLOW & PURPLE", {true, {1.00f, 0.36f, 0.69f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // its pink
+    {"TERRARIUM:DESERT", {true, {0.45f, 0.88f, 0.72f}}},                            // its cactuses, light
+    {"TERRARIUM:ORCHID", {true, {1.00f, 0.50f, 0.80f}, {0.62f, 0.88f, 0.37f}, DropTint::POSTER}}, // its orchids, its leaves
+    {"LOST PANDA:BLOSSOM", {true, {1.00f, 0.64f, 0.74f}}},
+    {"TILES:TRENCADIS", {true, {0.94f, 0.31f, 0.23f}, {0.96f, 0.72f, 0.17f}, DropTint::POSTER, 0.72f, DropTint::Look::GOLD}}, // its red and its yellow
+    {"MANGA:YORU", {true, {1.00f, 0.44f, 0.50f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // its dragon's crest
+    {"GLACIER:DEEP", {true, {0.71f, 0.56f, 1.00f}, {0.47f, 0.72f, 1.00f}, DropTint::ACROSS}}, // its violet, its blue, light
+    {"WATERCOLOR:STORM GREY", {true, {0.94f, 0.64f, 0.20f}, {0.61f, 0.79f, 0.96f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // gold and the light blue of its sky
+    {"TIDE POOL:FEVER", {true, {0.89f, 0.91f, 0.94f}}},                             // white, as the others
+    {"TIDE POOL:NORTH SEA", {true, {0.89f, 0.91f, 0.94f}}},
+    {"TIDE POOL:MIDNIGHT", {true, {0.89f, 0.91f, 0.94f}}},
+    {"LOST PANDA:SUNNY", {true, {0.58f, 0.84f, 0.18f}}},                            // as LANTERN
+    {"SHADOW:BLUEPRINT", {true, {1.00f, 0.71f, 0.24f}, {1.00f, 0.43f, 0.36f}, DropTint::ACROSS, 0.00f}}, // two warm lights

@@ -30,7 +30,9 @@
     {"CITY:BLUE HOUR", {{1.00f, 0.94f, 0.78f}, {1.00f, 0.82f, 0.30f}}},
     {"CITY:MIDNIGHT", {{0.79f, 0.91f, 1.00f}, {0.35f, 0.72f, 1.00f}}},
     {"CITY:FOG", {{0.80f, 0.96f, 0.89f}, {0.37f, 0.88f, 0.64f}}},
+    {"CORAL REEF:OUTER REEF", {{1.00f, 0.87f, 0.89f}, {1.00f, 0.57f, 0.65f}}},
     {"CRYSTAL CAVE:AMETHYST", {{1.00f, 0.84f, 0.94f}, {1.00f, 0.53f, 0.82f}}},
+    {"CRYSTAL CAVE:ICE", {{1.00f, 0.94f, 0.75f}, {1.00f, 0.83f, 0.38f}}},
     {"DIORAMA:TERRACOTTA MESA", {{0.74f, 0.91f, 0.97f}, {0.18f, 0.71f, 0.91f}}},
     {"DIORAMA:LAVENDER SNOW", {{0.98f, 0.98f, 1.00f}, {0.84f, 0.83f, 0.88f}}},
     {"DIORAMA:PINE AND SEA", {{0.78f, 0.93f, 0.80f}, {0.30f, 0.78f, 0.37f}}},
@@ -88,11 +90,12 @@
     {"LIGHTSOURCE:SILVER", {{0.98f, 0.98f, 0.99f}, {0.83f, 0.84f, 0.87f}}},
     {"LIMBO", {{0.10f, 0.10f, 0.11f}, {0.28f, 0.28f, 0.31f}, 0.75f, 1.f, {0.95f, 0.95f, 0.96f}, {0.72f, 0.73f, 0.76f}}}, // black on white, white on black
     {"LIMBO:DEEP", {{0.92f, 0.95f, 0.97f}, {0.68f, 0.75f, 0.80f}}},
+    {"LOST PANDA:SUNNY", {{1.00f, 0.93f, 0.78f}, {1.00f, 0.80f, 0.46f}}},
     {"MANGA", {{0.08f, 0.07f, 0.10f}, {0.24f, 0.22f, 0.30f}, 0.95f}},                  // its ink (nearly solid: its panels' lines would show through)
     {"MANGA:NEWSPRINT", {{0.16f, 0.12f, 0.10f}, {0.36f, 0.30f, 0.25f}, 0.95f}},
     {"MANGA:AKA", {{0.15f, 0.08f, 0.10f}, {0.36f, 0.24f, 0.27f}, 0.95f}},
     {"MANGA:AI", {{0.10f, 0.16f, 0.37f}, {0.27f, 0.38f, 0.66f}, 0.95f}},
-    {"MANGA:YORU", {{1.00f, 0.90f, 0.75f}, {1.00f, 0.68f, 0.28f}}},
+    {"MANGA:YORU", {{1.00f, 0.86f, 0.88f}, {1.00f, 0.56f, 0.60f}}},
     {"MEGACITY:NEON", {{0.74f, 0.97f, 0.90f}, {0.18f, 0.90f, 0.69f}}},
     {"MEGACITY:AURORA", {{0.89f, 0.83f, 1.00f}, {0.65f, 0.48f, 1.00f}}},
     {"MEGACITY:DUNE", {{1.00f, 0.95f, 0.78f}, {1.00f, 0.84f, 0.31f}}},
@@ -133,11 +136,12 @@
     {"RISOGRAPH:TEAL & YELLOW", {{0.08f, 0.40f, 0.42f}, {0.18f, 0.60f, 0.60f}}},
     {"RISOGRAPH:RED & FEDERAL BLUE", {{0.20f, 0.29f, 0.56f}, {0.35f, 0.46f, 0.76f}}},
     {"RISOGRAPH:BURGUNDY & MINT", {{0.13f, 0.42f, 0.42f}, {0.28f, 0.68f, 0.66f}}},
+    {"RISOGRAPH:YELLOW & PURPLE", {{1.00f, 0.84f, 0.92f}, {1.00f, 0.49f, 0.75f}}},
     {"RUINS:MAYA", {{0.99f, 0.98f, 0.95f}, {0.87f, 0.85f, 0.79f}}},                    // white stone, as its blocks
     {"RUINS:GREEK", {{0.98f, 0.98f, 0.97f}, {0.84f, 0.83f, 0.80f}}},
     {"SHADOW:CINEMA", {{0.24f, 0.15f, 0.11f}, {0.52f, 0.33f, 0.20f}}},
-    {"SHADOW:BLUEPRINT", {{0.12f, 0.19f, 0.38f}, {0.28f, 0.42f, 0.74f}}},
     {"SHADOW:COLOR GEL", {{0.28f, 0.11f, 0.38f}, {0.58f, 0.27f, 0.74f}}},
+    {"SHADOW:BLUEPRINT", {{0.24f, 0.15f, 0.11f}, {0.52f, 0.33f, 0.18f}}},
     {"SKY WHALE:DUSK", {{0.86f, 1.f, 0.94f}, {0.46f, 0.92f, 0.72f}}},                  // its northern lights
     {"SKY WHALE:MOONLIGHT", {{0.97f, 0.98f, 1.00f}, {0.80f, 0.83f, 0.88f}}},
     {"SMOKE:RED GEL", {{1.f, 0.88f, 0.80f}, {1.f, 0.68f, 0.52f}}},
@@ -154,6 +158,9 @@
     {"SWISS POSTER:WINTER MORNING", {{0.14f, 0.34f, 0.53f}, {0.30f, 0.53f, 0.75f}}},
     {"TERRARIUM:DESERT", {{0.09f, 0.42f, 0.40f}, {0.20f, 0.64f, 0.58f}}},              // its cactus
     {"TERRARIUM:ORCHID", {{0.96f, 0.72f, 0.90f}, {0.90f, 0.42f, 0.76f}}},
+    {"TIDE POOL:FEVER", {{0.97f, 0.98f, 1.00f}, {0.80f, 0.83f, 0.88f}}},
+    {"TIDE POOL:NORTH SEA", {{0.97f, 0.98f, 1.00f}, {0.80f, 0.83f, 0.88f}}},
+    {"TIDE POOL:MIDNIGHT", {{0.97f, 0.98f, 1.00f}, {0.80f, 0.83f, 0.88f}}},
     {"TILES:ROMAN", {{0.98f, 0.98f, 0.96f}, {0.83f, 0.81f, 0.78f}}},
     {"TILES:TRENCADIS", {{1.00f, 0.94f, 0.75f}, {0.94f, 0.72f, 0.24f}}},
     {"TOPOGRAPHY:SWISS", {{0.09f, 0.21f, 0.42f}, {0.16f, 0.35f, 0.62f}}},              // its deepest water

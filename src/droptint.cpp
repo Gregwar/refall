@@ -12,7 +12,7 @@ namespace {
 
 // Each vertex reads its whole piece in the picture (nine places a cell): how light it is as a whole, and its color.
 const char* VS = R"(#version 330 core
-layout(location = 0) in vec4 aPos;   // board space; how much of the tint there is; just laid
+layout(location = 0) in vec4 aPos;   // board space; how much of the tint there is; just laid, + twice its type
 layout(location = 1) in vec4 aOpen;  // how far each open side is (cells)
 layout(location = 2) in vec4 aColor; // the tint (linear); half a cell's side here, + 1: its hue alone
 layout(location = 3) in vec4 aCellA; // the piece's cells: their middles
@@ -26,6 +26,8 @@ out vec3 vColor;
 out vec2 vMore;
 flat out vec4 vRef;  // the piece's own color (linear), its light
 flat out float vMode;
+flat out float vFull; // how colorful it is by itself: a white block is not, whatever flies over it
+float full(vec3 c) { float t = max(c.r, max(c.g, c.b)); return (t - min(c.r, min(c.g, c.b))) / max(t, 1e-3); }
 flat out ivec2 vCell; // (its place in uOwn: the well's own color there)
 vec3 at(vec2 p) {
     vec3 q = uPlane * vec3(p, 1.0);
@@ -33,13 +35,14 @@ vec3 at(vec2 p) {
     return c * c;
 }
 void main() {
-    vOpen = aOpen; vColor = aColor.rgb; vMore = aPos.zw; vMode = floor(aColor.a);
+    vOpen = aOpen; vColor = aColor.rgb; vMore = vec2(aPos.z, mod(aPos.w, 2.0)); vMode = floor(aColor.a);
     vCell = aColor.a > 1.99 ? ivec2(aCellA.zw + 0.5) : ivec2(clamp(floor(aCellA.x + 5.0), 0.0, 9.0), 1.0 + clamp(floor(10.0 - aCellA.y), 0.0, 19.0));
     float cell_ = 0.48 * fract(aColor.a); // (how far from a cell's middle it is read)
     if (vMode > 1.5) { // (a cleared row's: its type's)
         vec3 own = texelFetch(uOwn, ivec2(int(aCellA.x + 0.5), 0), 0).rgb;
         own *= own;
         vRef = vec4(own, dot(own, vec3(0.2126, 0.7152, 0.0722)));
+        vFull = full(own);
         vec3 q2 = uPlane * vec3(aPos.xy, 1.0);
         gl_Position = vec4(q2.xy, 0.0, q2.z);
         return;
@@ -54,6 +57,8 @@ void main() {
             sum += c; light += mix(y, y * y, uGlow); all += mix(1.0, y, uGlow);
         }
     vRef = vec4(sum / 36.0, light / all);
+    vec4 mine = texelFetch(uOwn, ivec2(int(aPos.w * 0.5), 0), 0);
+    vFull = min(full(vRef.rgb), mine.a > 0.5 ? full(mine.rgb * mine.rgb) : 1.0);
     vec3 q = uPlane * vec3(aPos.xy, 1.0);
     gl_Position = vec4(q.xy, 0.0, q.z);
 }
@@ -64,6 +69,7 @@ in vec3 vColor;
 in vec2 vMore;
 flat in vec4 vRef;
 flat in float vMode;
+flat in float vFull;
 flat in ivec2 vCell;
 out vec4 frag;
 uniform sampler2D uPic, uOwn;
@@ -114,6 +120,9 @@ void main() {
         float most = 1.0 / max(vColor.r, max(vColor.g, max(vColor.b, 1e-3)));
         k = vColor * min(r, most);
         float glint = uCalm > 0.5 ? 0.0 : (y - vRef.a) / max(1.0 - vRef.a, 0.05);
+        // (a glint has lost its block's color: a white block, or a colored one in full sun, is no glint and takes all of the tint)
+        float hi = max(c.r, max(c.g, c.b));
+        glint *= uSoft > 0.5 ? smoothstep(0.15, 0.4, vFull) : smoothstep(0.1, 0.35, vFull - (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-3));
         k = uSoft > 0.5 ? mix(vColor * min(r, 1.0), vec3(1.0), 0.8 * clamp(glint, 0.0, 1.0)) : mix(k, vec3(1.0), 0.9 * smoothstep(0.45, 1.0, glint));
         vec2 o = min(vOpen.xy, vOpen.zw);
         float d = min(o.x, o.y), px = max(fwidth(d), 1e-4);
@@ -640,12 +649,12 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
             const float laid = (1.f - cell.flash) * Game::LOCK_FX_SECONDS;
             quad(p.x, p.y, 0.5f, (own(-1, 0) ? 1 : 0) | (own(0, 1) ? 2 : 0) | (own(1, 0) ? 4 : 0) | (own(0, -1) ? 8 : 0),
                  (level(x - 1, y) ? 1 : 0) | (level(x, y + 1) ? 2 : 0) | (level(x + 1, y) ? 4 : 0) | (level(x, y - 1) ? 8 : 0), stepOf(game, x, y),
-                 all, layout::shown(p.y), cell.flash > 0.f ? saturate(1.f - laid / FLASH) : 0.f, 0.f);
+                 all, layout::shown(p.y), 2.f * std::clamp((int)cell.type, 0, 6) + (cell.flash > 0.f ? saturate(1.f - laid / FLASH) : 0.f), 0.f);
         }
     if (type >= 0)
         for (int i = 0; i < 4; i++) {
             const int j = joined(c, i);
-            if (c[i][1] + game.pieceVisualY() - game.piece().y >= -0.5f) quad(at[i][0], at[i][1], 0.5f, j, j, typeStep(type), cells, 1.f, 0.f, 0.f);
+            if (c[i][1] + game.pieceVisualY() - game.piece().y >= -0.5f) quad(at[i][0], at[i][1], 0.5f, j, j, typeStep(type), cells, 1.f, 2.f * std::clamp(type, 0, 6), 0.f);
         }
     const auto preview = [&](int t, vec3 mid, float sc, bool waits) {
         if (t < 0) return;
@@ -674,7 +683,7 @@ void DropTint::draw(int w, int h, const Game& game, const std::function<vec2(con
         }
         for (int i = 0; i < 4; i++) {
             const int j = joined(c, i);
-            quad(cells[i * 2], cells[i * 2 + 1], 0.5f * sc, j, j, typeStep(t), cells, 1.f, 0.f, waits ? 1.f : 0.f);
+            quad(cells[i * 2], cells[i * 2 + 1], 0.5f * sc, j, j, typeStep(t), cells, 1.f, 2.f * std::clamp(t, 0, 6), waits ? 1.f : 0.f);
         }
     };
     preview(game.holdType(), layout::HOLD_CENTER, layout::previewScale(0), game.holdUsed());

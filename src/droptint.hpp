@@ -68,7 +68,7 @@ private:
     float stepOf(const Game& game, int x, int y) const;
     void lay(const Game& game, float dt);
     // ---- The cells.
-    struct Vert { float x, y, amount, light; float open[4]; float color[3], how; float cells[8]; }; // (light: just laid; mode 0: a block, 1: its hue alone)
+    struct Vert { float x, y, amount, light; float open[4]; float color[3], how; float cells[8]; }; // (light: just laid, + twice its type; mode 0: a block, 1: its hue alone)
     void quad(float x, float y, float half, int joined, int near, float step, const float (&cells)[8], float shown, float light, float mode);
     void halo(float x, float y, int type, int near, float shown);
     std::vector<Vert> verts_;
