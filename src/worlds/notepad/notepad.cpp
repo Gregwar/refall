@@ -1124,18 +1124,17 @@ void NotepadWorld::emitCell(const Item& it, int age, bool residue, std::vector<M
     m.head[0] = 1.f;
     m.head[1] = (float)it.tool;
     m.head[2] = it.seed;
-    m.head[3] = it.c * it.alpha * (residue ? 0.6f : 1.f) * lerpf(1.f, 1.25f, it.drop); // (the drop's laid thicker)
+    m.head[3] = it.c * it.alpha * (residue ? 0.6f : 1.f) * (V.light ? lerpf(1.f, 1.25f, it.drop) : 1.f); // (the drop's felt laid thicker)
     m.p[0] = it.x; m.p[1] = it.y; m.p[2] = h; m.p[3] = h;
     m.q[0] = (float)V.pattern[type];
     m.q[1] = V.angle[type] * PI / 180.f + (std::fmod(it.d, 1.f) - 0.5f) * 0.3f;
     m.q[2] = V.spacing[type] * s * calm;
-    const float bare = V.light ? 0.f : it.drop; // (the slate left bare round the drop's white pieces: emitOutline)
-    m.q[3] = lerpf(0.075f, 0.03f, bare) * s;
+    m.q[3] = 0.075f * s;
     const vec3 ink = inkOf(it.drop >= 1.f ? fillColor(type, true) : it.col);
     m.c[0] = ink.x; m.c[1] = ink.y; m.c[2] = ink.z; m.c[3] = (float)it.i1;
     m.f[2] = it.drop > 0.f && it.drop < 1.f ? 1.f + type + 0.9f * it.drop : 0.f; // (the hand on its way over it)
-    m.e[0] = 1.f; m.e[1] = V.fillLw * (0.85f + 0.15f * weight_); m.e[2] = inset * lerpf(0.6f, 0.95f, bare);
-    m.e[3] = V.light ? 0.f : lerpf(0.24f, 0.82f, it.drop); // colour rubbed in under the hatching (the drop's chalk covers)
+    m.e[0] = 1.f; m.e[1] = V.fillLw * (0.85f + 0.15f * weight_); m.e[2] = inset * 0.6f;
+    m.e[3] = V.light ? 0.f : 0.24f; // colour rubbed in under the hatching
     m.f[0] = eraseNow; m.f[1] = eraseSeedNow;
     out.push_back(m);
     if (it.i2 & 8) {
@@ -1233,9 +1232,7 @@ void NotepadWorld::emitOutline(const Item& it, int age, bool residue, std::vecto
         vec2 a = toWorld(sx + D[0] * (i0 - ov0) + N[0] * off, sy + D[1] * (i0 - ov0) + N[1] * off);
         vec2 b = toWorld(ex + D[0] * (i1 + ov1) + N[0] * off, ey + D[1] * (i1 + ov1) + N[1] * off);
         const float bow = r.range(-0.025f, 0.025f) * std::min(2.f, (float)q.length);
-        // (white chalk round white chalk: in the drop the bare slate between two pieces tells them apart)
-        const float alpha = it.alpha * (ghost || VARIANTS[variant_].light ? 1.f : 1.f - 0.92f * it.drop);
-        stroke(out, a, b, width, ink, alpha, it.tool, it.seed + k * 2.3f, wobble_ * (ghost ? 0.6f : 1.f), reveal, bow,
+        stroke(out, a, b, width, ink, it.alpha, it.tool, it.seed + k * 2.3f, wobble_ * (ghost ? 0.6f : 1.f), reveal, bow,
                firm ? 0.34f * s : ghost ? 0.17f * s : 0.f, false);
         if (firm) out.back().e[3] = 0.72f;
     }
