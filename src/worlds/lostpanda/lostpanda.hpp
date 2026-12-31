@@ -37,6 +37,7 @@ public:
     vec2 project(const vec3& p) const override;
     TransitionHints hints() const override;
     int variant() const override { return variant_; }
+    bool dropColors() const override { return true; }
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
@@ -112,7 +113,7 @@ private:
         bool fed = false;
     };
     std::vector<Light> lights_;
-    struct Mote { vec2 p{0, 0}, v{0, 0}; float age = 0.f, life = 1.f, size = 0.1f, alpha = 1.f; vec3 col{1.f}; };
+    struct Mote { vec2 p{0, 0}, v{0, 0}; float age = 0.f, life = 1.f, size = 0.1f, alpha = 1.f; vec3 col{1.f}; int type = 0; float own = 0.f, drop = 0.f; }; // (a block's: its color, `own` of it in col, `drop` of the drop's: World::thrownAt)
     std::vector<Mote> motes_;
 
     // ---- Pieces.
@@ -126,7 +127,7 @@ private:
     float seeds_[22][10] = {};
     float pieceSeeds_[4] = {0.13f, 0.37f, 0.61f, 0.89f};
     void buildBoard(const Game& g);
-    struct Fading { float x, y; int type; float t; float seed = 0.f; };
+    struct Fading { float x, y; int type; float t; float seed = 0.f; float drop = 0.f; };
     std::vector<Fading> fading_;
     struct SpriteInst { float a[4], b[4], c[4]; };
     std::vector<SpriteInst> sprites_, bgSprites_, fgSprites_;
