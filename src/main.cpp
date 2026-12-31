@@ -3570,8 +3570,8 @@ void App::startMode(int mode) {
 void App::drawGoalLine(int w, int h, float dt) {
     if (mode_ != MODE_FREE || freeRun_.mode != FREE_GARBAGE) return;
     const bool there = break_ == BREAK_OFF && ending_ == END_NONE && track_ && !game_.over() && !(freeRun_.won && freeRun_.wonFor > freemodes::WON_FADE);
-    const float to = there ? (paused_ ? 0.35f : 1.f) : break_ == BREAK_IN ? smoothstepf(IN_SHOW, IN_END, breakT_) : 0.f;
-    goalA_ = break_ == BREAK_IN || loop_.shotMode ? to : approach(goalA_, to, 7.f, dt);
+    const float to = there ? (paused_ ? 0.f : 1.f) : break_ == BREAK_IN ? smoothstepf(IN_SHOW, IN_END, breakT_) : 0.f;
+    goalA_ = break_ == BREAK_IN || loop_.shotMode ? to : approach(goalA_, to, paused_ ? 25.f : 7.f, dt); // (gone under the pause menu, whose words stand there)
     if (ending_ != END_NONE) return; // (that frame is the world alone)
     const vec3 left = layout::cellPos(-0.5f, Game::H - freemodes::GOAL_ROWS - 0.5f), right = layout::cellPos(Game::W - 0.5f, Game::H - freemodes::GOAL_ROWS - 0.5f);
     const vec2 a = R_.project(left), b = R_.project(right);
