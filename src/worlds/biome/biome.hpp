@@ -7,6 +7,7 @@
 // song's level, the weather, the GL targets), and the interface a realm implements. The shell (biome.cpp, render.cpp)
 // owns the camera, the glass cubes of the stack, the well's pane, the rain, the HUD, the variant pick and
 // the transitions; a realm owns its ground, its life and what a clear does to it.
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -69,7 +70,12 @@ struct Ctx {
 
     // ---- The song, the palette.
     Palette pal{};
-    vec3 loose[7]; // the cubes out of the well: pal.cell, in the drop's colors as long as it lasts (World::inDrop)
+    // A cube's color, k: how far it has changed for the drop's (World::DropBlocks); one thrown out of the well keeps its k.
+    const World::DropBlocks* drop = nullptr;
+    vec3 cubeCol(int type, float k) const { return k <= 0.f || !drop ? pal.cell[type] : lerp(pal.cell[type], drop->color[type] * dropLit, k); }
+    float dropLit = 1.45f; // (its realm's: water dims it more than seeds)
+    float dropAt(int x, int y) const { return drop ? drop->cell[y][x] : 0.f; }
+    float thrownAt(float k) const { return drop && !drop->back ? std::max(k, drop->loose) : k; }
     uint64_t seed = 0;
     Rng rng{5150};
 
@@ -133,7 +139,7 @@ public:
     virtual void setSong(const SongLook& look, float seconds, bool fresh) = 0;
     virtual void refresh(float strength) { (void)strength; }
     virtual void onEvent(const GameEvent& ev, const Game& game) = 0;
-    virtual void breakOut(const vec3& p, int type) = 0;   // game over: a cracked cube leaves the stack
+    virtual void breakOut(const vec3& p, int type, float drop) = 0;   // game over: a cracked cube leaves the stack
     virtual void dropHit() = 0;                           // the drop's hit (the shell flashes the lightning)
     virtual bool rare(int k) { (void)k; return false; }  // (World::rehearseRare)
     virtual void kick() = 0;                              // a kick at a peak
@@ -187,6 +193,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { c_.bridge = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
     // The variants of both realms, in registry order: the sea's, then the land's.
@@ -208,10 +215,10 @@ private:
     // ---- The stack, ghost, falling piece and previews: glass cubes on the board plane, drawn over the world.
     struct CellInst { float a0[4], a1[4], a2[4], a3[4]; };
     std::vector<CellInst> cells_;
-    void cube(float x, float y, float size, int type, float alpha, bool ghost, float seed, float crack = 0.f);
+    void cube(float x, float y, float size, int type, float drop, float alpha, bool ghost, float seed, float crack = 0.f);
     void flushCells();
     // A game over: the stack cracks row by row from the top, each cube then leaves it as a cleared one does.
-    struct Dying { float x, y, delay, t; int type; bool gone; };
+    struct Dying { float x, y, delay, t; int type; bool gone; float drop; };
     std::vector<Dying> dying_;
     int boardCount_ = -1; // the stack's cells last frame (-1: not seen yet)
     void watchBoard(const Game& game);

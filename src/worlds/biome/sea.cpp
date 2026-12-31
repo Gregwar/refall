@@ -502,7 +502,7 @@ void SeaRealm::simulateLife(float dt, float wdt, float world) {
 // The thrown cubes
 // =====================================================================================================
 
-void SeaRealm::throwCube(const vec3& p, int type, const vec3& v, const vec3& w, float delay, float water) {
+void SeaRealm::throwCube(const vec3& p, int type, float drop, const vec3& v, const vec3& w, float delay, float water) {
     if (bodies_.size() >= 260) return;
     Body b{};
     b.p = p;
@@ -511,6 +511,7 @@ void SeaRealm::throwCube(const vec3& p, int type, const vec3& v, const vec3& w, 
     b.q[0] = b.q[1] = b.q[2] = 0.f;
     b.q[3] = 1.f;
     b.type = std::clamp(type, 0, 6);
+    b.drop = drop;
     b.seed = ctx.rng.range(0.f, 50.f);
     b.delay = delay;
     b.fill = 1.f;
@@ -537,7 +538,11 @@ void SeaRealm::simulateBodies(float dt) {
     const float h = std::min(dt, 0.05f) / N;
     static const vec3 K[8] = {vec3(-1, -1, -1), vec3(1, -1, -1), vec3(-1, 1, -1), vec3(1, 1, -1),
                               vec3(-1, -1, 1),  vec3(1, -1, 1),  vec3(-1, 1, 1),  vec3(1, 1, 1)};
-    for (Body& b : bodies_) b.age += dt;
+    for (Body& b : bodies_) {
+        b.age += dt;
+        b.settled = b.settled || b.asleep;
+        if (!b.settled || (b.drop > 0.f && b.drop < 1.f)) b.drop = ctx.thrownAt(b.drop);
+    }
     for (int step = 0; step < N; step++) {
         for (Body& b : bodies_) {
             if (b.age < b.delay) continue;
@@ -694,7 +699,7 @@ void SeaRealm::leak(Body& b, float dt) {
         b.v += d * (-(0.8f * pr + 4.f * blast) * dt);
         b.w += cross(qRot(b.q, b.crackL), d * (-(0.8f * pr + 4.f * blast) * dt)) * (0.6f / INERTIA);
     }
-    const vec3 glass = ctx.loose[b.type];
+    const vec3 glass = ctx.cubeCol(b.type, b.drop);
     const vec3 jetCol = lerp(glass * (1.f / std::max({glass.x, glass.y, glass.z, 1e-3f})), WATER, 0.25f);
     if (since - dt < 0.06f && m.y >= surfY(m.x, m.z)) {
         // the glass gives: a crown of spray bursting out all around the crack, bright in the light
@@ -873,8 +878,8 @@ void SeaRealm::onEvent(const GameEvent& ev, const Game&) {
             const vec3 axis = normalize(vec3(ctx.rng.range(-1.f, 1.f), ctx.rng.range(-1.f, 1.f), ctx.rng.range(-1.f, 1.f)));
             // each cube's water: a tenth of a line of sea (more for a quad), a fifth of it spilled as it is torn out
             const float water = (n >= 4 ? 1.5f : 1.f) / Game::W;
-            throwCube(vec3(p.x, p.y, 0.f), c.type, v, axis * ctx.rng.range(3.f, 9.f), 0.f, water * 0.8f);
-            const vec3 col = ctx.loose[c.type];
+            throwCube(vec3(p.x, p.y, 0.f), c.type, ctx.dropAt(c.x, c.y), v, axis * ctx.rng.range(3.f, 9.f), 0.f, water * 0.8f);
+            const vec3 col = ctx.cubeCol(std::clamp(c.type, 0, 6), ctx.dropAt(c.x, c.y));
             const vec3 spillCol = lerp(col * (1.f / std::max({col.x, col.y, col.z, 1e-3f})), WATER, 0.5f);
             for (int k = 0; k < 9; k++) {
                 // the spill: a sheet of water bursting out of the row behind the pane, falling to the well's foot
@@ -1111,10 +1116,10 @@ void SeaRealm::simulatePuddle(float dt) {
 }
 
 // Game over: a cracked cube of the stack is thrown out behind the well, as a cleared one.
-void SeaRealm::breakOut(const vec3& p, int type) {
+void SeaRealm::breakOut(const vec3& p, int type, float drop) {
     const float side = p.x < 0.f ? -1.f : 1.f;
     const vec3 axis = normalize(vec3(ctx.rng.range(-1.f, 1.f), ctx.rng.range(-1.f, 1.f), ctx.rng.range(-1.f, 1.f)));
-    throwCube(p, type, vec3(side * ctx.rng.range(1.5f, 6.f), ctx.rng.range(2.f, 7.f), -ctx.rng.range(4.f, 9.f)),
+    throwCube(p, type, drop, vec3(side * ctx.rng.range(1.5f, 6.f), ctx.rng.range(2.f, 7.f), -ctx.rng.range(4.f, 9.f)),
               axis * ctx.rng.range(2.f, 7.f), 0.f, 0.5f / Game::W);
 }
 

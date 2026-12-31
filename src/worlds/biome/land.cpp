@@ -218,7 +218,7 @@ void LandRealm::grown() {
 }
 
 // Game over: a cracked cube breaks open like a cleared one (its seeds sown far).
-void LandRealm::breakOut(const vec3& p, int type) { breakCube(p, type, 0.8f, 1.2f, 0, 0.f); }
+void LandRealm::breakOut(const vec3& p, int type, float drop) { breakCube(p, type, drop, 0.8f, 1.2f, 0, 0.f); }
 
 // =====================================================================================================
 // The plants
@@ -544,7 +544,7 @@ void LandRealm::simulateBirds(float dt, float wdt, float world) {
 // A cube breaks open: it is gone at once (nothing over the cleared row), and its seeds burst out of where it was, each
 // on its own high arc to a spot of the land behind the well. The `heroes` are sown near, in the open land on either
 // side (where they will be seen sprouting); the others anywhere further out.
-void LandRealm::breakCube(const vec3& p, int type, float power, float seeds, int heroes, float pause) {
+void LandRealm::breakCube(const vec3& p, int type, float drop, float power, float seeds, int heroes, float pause) {
     type = std::clamp(type, 0, 6);
     const int n = std::max(heroes, (int)seeds + (ctx.rng.uniform() < seeds - std::floor(seeds) ? 1 : 0));
     // the life in it set free: green sparks (a few of the seed's own color) rising out of where it was
@@ -552,7 +552,7 @@ void LandRealm::breakCube(const vec3& p, int type, float power, float seeds, int
     for (int i = 0; i < (int)(4.f * power); i++)
         spark(p + vec3(ctx.rng.range(-0.4f, 0.4f), ctx.rng.range(-0.4f, 0.4f), ctx.rng.range(-0.3f, 0.f)),
               vec3(ctx.rng.range(-1.6f, 1.6f), ctx.rng.range(0.6f, 3.2f), ctx.rng.range(-1.2f, 0.f)), ctx.rng.range(1.f, 2.2f),
-              ctx.rng.range(0.06f, 0.11f), ctx.rng.chance(0.2f) ? lerp(ctx.pal.piece[type], vec3(1.f, 0.8f, 0.4f), 0.4f) * 1.6f : glow);
+              ctx.rng.range(0.06f, 0.11f), ctx.rng.chance(0.2f) ? lerp(ctx.cubeCol(type, drop), vec3(1.f, 0.8f, 0.4f), 0.4f) * 1.6f : glow);
     for (int i = 0; i < n && parts_.size() < 7000; i++) {
         Particle q{};
         q.hero = i < heroes;
@@ -584,7 +584,8 @@ void LandRealm::breakCube(const vec3& p, int type, float power, float seeds, int
         q.size = ctx.rng.range(0.17f, 0.22f) * (q.hero ? 1.15f : 1.f);
         q.drag = 0.f;
         q.kind = P_SEED; q.type = type; q.real = true; q.seed = ctx.rng.uniform(); q.spin = ctx.rng.range(-9.f, 9.f);
-        q.col = ctx.loose[type];
+        q.drop = drop;
+        q.col = ctx.cubeCol(type, drop);
         parts_.push_back(q);
     }
 }
@@ -695,7 +696,7 @@ void LandRealm::onEvent(const GameEvent& ev, const Game&) {
             if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) continue;
             // the heroes spread evenly over the row's cubes
             const int h = n > 0 ? ((i + 1) * want) / n - (i * want) / n : 0;
-            breakCube(layout::cellPos((float)c.x, (float)c.y), c.type, quadClear ? 1.25f : 1.f, quadClear ? 3.2f : 2.4f, h,
+            breakCube(layout::cellPos((float)c.x, (float)c.y), c.type, ctx.dropAt(c.x, c.y), quadClear ? 1.25f : 1.f, quadClear ? 3.2f : 2.4f, h,
                       0.2f * (float)given);
             given += h;
             i++;
@@ -761,6 +762,8 @@ void LandRealm::simulateParticles(float dt, float wdt) {
         p.v *= std::exp(-p.drag * pdt);
         p.p += p.v * pdt;
         if (p.kind == P_SEED) {
+            if (p.bounces == 0 || (p.drop > 0.f && p.drop < 1.f)) p.drop = ctx.thrownAt(p.drop);
+            p.col = ctx.cubeCol(p.type, p.drop);
             // a faint trail of its color behind it, in flight
             if (p.bounces == 0) {
                 p.trail += pdt;

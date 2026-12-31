@@ -3,6 +3,7 @@
 // (the stack's cells, with each realm's fill inside), the particles, the rain, the well's pane, the lens, the
 // HUD's letters and the final pass. Each world adds its own (sea_shaders.hpp, land_shaders.hpp): its WORLD_GLSL (its
 // ground, its haze, `partFog`), its sky's main, its meshes, its cells' fill.
+#include "dropturn.hpp"
 
 namespace biome_shaders {
 
@@ -314,7 +315,7 @@ inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aQ;
 layout(location = 1) in vec4 a0;   // x, y, size, piece type
 layout(location = 2) in vec4 a1;   // linear rgb (its fill's color), alpha
-layout(location = 3) in vec4 a2;   // ghost, crack, -, -
+layout(location = 3) in vec4 a2;   // ghost, crack, the piece turning (dropturn.hpp), -
 layout(location = 4) in vec4 a3;   // seed, how it is joined to its piece's cubes (bits: left, right, below, above, an inner corner; then the piece's rows below, above: 2 bits each), the crack's point (the front face's frame)
 uniform mat4 uVP;
 uniform float uTiltY;
@@ -353,13 +354,14 @@ vec3 env(vec3 r) {
 }
 float gInner = 0.0;
 )";
-inline const char* CELL_MAIN = R"(
+inline const char* CELL_MAIN = DROP_TURN_GLSL R"(
 // one sample of the cube at sP (the front face's frame): linear color, coverage
 vec4 shade(vec2 sP) {
     float size = v0.z;
     float px = uPx / size;
     bool lightP = uLightPanel > 0.5;
-    vec3 tint = v1.rgb;
+    // (the drop: another water, other seeds, filling it from its foot)
+    vec3 tint = turned(v1.rgb, v2.z, clamp(sP.y + 0.5 + 0.07 * sin(sP.x * 9.0 + v3.x), 0.0, 1.0), 0.35);
     vec3 D = vD;
     sunDir = normalize(vec3(uSunP - v0.xy, 9.0));
     bul = uBulge;
