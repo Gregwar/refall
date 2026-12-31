@@ -25,6 +25,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -42,11 +43,11 @@ private:
     std::vector<Inst> cells_;
     struct Seen { int mask = 0; vec2 in, half; } seen_[Game::H][Game::W];
     // a cleared cube turning away: its place, how long it has, whether it is one of four rows
-    struct Gone { vec2 at; int type; Seen s; float t, delay, life, four; };
+    struct Gone { vec2 at; int type; Seen s; float t, delay, life, four, drop; }; // (drop: World::thrownAt)
     std::vector<Gone> gone_;
     float lockT_[Game::H][Game::W];
     void look(const Game& g);
-    void put(vec2 at, float size, int type, float alpha, float kind, const Seen& s, float glint, float gone);
+    void put(vec2 at, float size, int type, float drop, float alpha, float kind, const Seen& s, float glint, float gone); // (drop: how far it has changed for the drop's color)
     void pieces(const Game& g);
 
     float flare_ = 0.f;      // a cleared row: the silk breathes, barely

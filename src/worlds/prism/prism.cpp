@@ -209,10 +209,10 @@ void PrismWorld::look(const Game& g) {
         }
 }
 
-void PrismWorld::put(vec2 at, float size, int type, float alpha, float kind, const Seen& s, float glint, float gone) {
+void PrismWorld::put(vec2 at, float size, int type, float drop, float alpha, float kind, const Seen& s, float glint, float gone) {
     if (type < 0 || alpha < 0.003f) return;
     const vec3 c = tint_[type];
-    cells_.push_back({{at.x, at.y, size, alpha}, {c.x, c.y, c.z, kind}, {s.in.x, s.in.y, s.half.x, s.half.y}, {(float)s.mask, glint, gone, 0.f}});
+    cells_.push_back({{at.x, at.y, size, alpha}, {c.x, c.y, c.z, kind}, {s.in.x, s.in.y, s.half.x, s.half.y}, {(float)s.mask, glint, gone, drop > 0.f ? 1.f + type + 0.9f * drop : 0.f}});
 }
 
 void PrismWorld::pieces(const Game& g) {
@@ -231,7 +231,7 @@ void PrismWorld::pieces(const Game& g) {
             s.half = {(x1 - x0 + 1) * 0.5f, (y1 - y0 + 1) * 0.5f};
             vec2 at{off.x + s.in.x * size, off.y + s.in.y * size};
             if (board) { const vec3 w = layout::cellPos(c[0] + off.x, c[1] + off.y); at = {w.x, w.y}; }
-            put(at, size, type, alpha, kind, s, 0.f, 0.f);
+            put(at, size, type, dropLoose(), alpha, kind, s, 0.f, 0.f);
         }
     };
     int q[4][2];
@@ -244,7 +244,7 @@ void PrismWorld::pieces(const Game& g) {
     // (the cleared cubes under the rest: the rows come down over them)
     for (const Gone& o : gone_) {
         const float k = o.t / o.life;
-        put(o.at, 1.f, o.type, layout::shown(o.at.y), 0.f, o.s, k > 0.f ? o.four : 0.f, k);
+        put(o.at, 1.f, o.type, o.drop, layout::shown(o.at.y), 0.f, o.s, k > 0.f ? o.four : 0.f, k);
     }
     for (int y = 0; y < Game::H; y++)
         for (int x = 0; x < Game::W; x++) {
@@ -252,7 +252,8 @@ void PrismWorld::pieces(const Game& g) {
             if (c.type < 0) continue;
             const vec3 p = layout::cellPos((float)x, y - g.rowOffset(y));
             const float age = time_ - lockT_[y][x];
-            put({p.x, p.y}, 1.f, c.type, layout::shown(p.y), 0.f, seen_[y][x], age < 0.25f ? 0.16f * (1.f - age / 0.25f) : 0.f, 0.f);
+            const float drop = dropAt(x, y);
+            put({p.x, p.y}, 1.f, c.type, drop, layout::shown(p.y), 0.f, seen_[y][x], age < 0.25f ? 0.16f * (1.f - age / 0.25f) * (1.f - 0.8f * drop) : 0.f, 0.f); // (in the drop its color holds as it lands)
         }
     if (g.hasPiece() && !g.over()) {
         const Piece& p = g.piece();
@@ -292,10 +293,10 @@ void PrismWorld::stack(const Game& g, float dt) {
         float has[ROWS] = {};
         for (int r = 0; r < std::min(top, ROWS); r++)
             for (int i = 0, seen = 0; i < Game::W / 2; i++) {
-                const int type = g.cell(s ? i : Game::W - 1 - i, Game::H - 1 - r).type;
+                const int x = s ? i : Game::W - 1 - i, type = g.cell(x, Game::H - 1 - r).type;
                 if (type < 0) continue;
                 n += 1.f;
-                if (seen++ < 2) { const float w = seen == 1 ? 1.f : 0.15f; row[r] = row[r] + tint_[type] * w; has[r] += w; }
+                if (seen++ < 2) { const float w = seen == 1 ? 1.f : 0.15f; row[r] = row[r] + blockColor(tint_[type], type, dropAt(x, Game::H - 1 - r)) * w; has[r] += w; }
             }
         const float a = std::pow(saturate(n / FULL), 0.65f);
         gives_[s] += (a - gives_[s]) * (first_ ? 1.f : 1.f - std::exp(-dt * 1.8f));
@@ -318,7 +319,7 @@ void PrismWorld::onEvent(const GameEvent& ev, const Game&) {
     auto gone = [&](const GameEvent::CellInfo& c, float delay, float life, float four) {
         if (c.y < 0 || c.y >= Game::H || c.x < 0 || c.x >= Game::W) return;
         const vec3 w = layout::cellPos((float)c.x, (float)c.y);
-        gone_.push_back({{w.x, w.y}, c.type, seen_[c.y][c.x], 0.f, delay, life, four});
+        gone_.push_back({{w.x, w.y}, c.type, seen_[c.y][c.x], 0.f, delay, life, four, dropAt(c.x, c.y)});
     };
     switch (ev.type) {
     case GameEvent::Lock:
@@ -382,7 +383,7 @@ void PrismWorld::render(const Frame& f, GLuint fbo) {
         lv_ = approach(lv_, (float)level_, 1.1f, dt);
         flare_ = approach(flare_, 0.f, 1.1f, dt);
         left_.z = std::max(0.f, left_.z * std::exp(-dt * 6.5f) - dt * 0.12f);
-        for (Gone& o : gone_) { if (o.delay > 0.f) o.delay -= dt * clearPace_; else o.t += dt * clearPace_; }
+        for (Gone& o : gone_) { o.drop = thrownAt(o.drop); if (o.delay > 0.f) o.delay -= dt * clearPace_; else o.t += dt * clearPace_; }
         gone_.erase(std::remove_if(gone_.begin(), gone_.end(), [](const Gone& o) { return o.t > o.life; }), gone_.end());
         drop_.update(music.hasSong ? music.inDrop : inDrop_, music.hasSong ? music.beat : (double)time_ * 2.0, spb, dt, music.hasSong ? music.toDrop : -1.f);
     }
@@ -454,6 +455,9 @@ void PrismWorld::render(const Frame& f, GLuint fbo) {
         glUseProgram(progCell_);
         set4f(progCell_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set1f(progCell_, "uPx", px_);
+        vec3 to[7];
+        for (int i = 0; i < 7; i++) to[i] = blockColor(tint_[i], i, 1.f);
+        glUniform3fv(ugl::U(progCell_, "uDrop"), 7, &to[0].x);
         set4f(progCell_, "uPlain", bridge_.ink.x, bridge_.ink.y, bridge_.ink.z, bridge);
         set2f(progCell_, "uInner", 0.55f + 0.25f * peak + 0.5f * flare_, world_);
         set3f(progCell_, "uThrough", vec3(drop_.shows() ? 0.55f * drop_.k : 0.f, 1.f / width_, 1.f / height_));
