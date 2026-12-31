@@ -4,9 +4,7 @@
     {"ABYSS:CORAL GHOST", {true, {0.96f, 0.93f, 0.96f}}},                           // ghosts
     {"ABYSS:CYAN LANTERN", {true, {0.36f, 0.60f, 1.00f}}},
     {"ABYSS:VIOLET VEIL", {true, {0.75f, 0.47f, 1.00f}}},
-    {"ARCHITECT:PINEWOOD", {true, {0.93f, 0.94f, 0.95f}}},                          // white
     {"ARCHITECT:RIVIERA", {true, {1.00f, 0.76f, 0.12f}}},                           // its cranes
-    {"ARCHITECT:TROPICS", {true, {0.70f, 0.70f, 0.68f}}},                           // raw concrete
     {"BAUHAUS:DESSAU", {true, {0.12f, 0.12f, 0.13f}, {0.94f, 0.68f, 0.00f}, DropTint::POSTER, 0.00f}}, // a poster in yellow and black
     {"BAUHAUS:MOHOLY", {true, {0.16f, 0.49f, 0.71f}, {0.94f, 0.71f, 0.16f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // the blue and the yellow of its picture
     {"BAUHAUS:NACHT", {true, {1.00f, 0.72f, 0.11f}, vec3(-1.f), DropTint::TINT, 0.00f}},
@@ -23,14 +21,9 @@
     {"BRICKS:NIGHT", {true, {0.52f, 0.57f, 1.00f}}},
     {"BRICKS:SLATE", {true, {0.95f, 0.96f, 0.98f}}},
     {"BRICKS:SORBET", {true, {1.00f, 0.50f, 0.66f}}},                               // the pink of its frame
-    {"BRUTALIST:DUSK", {true, {0.66f, 0.46f, 0.96f}}},
     {"BRUTALIST:MIDDAY", {true, {0.95f, 0.45f, 0.16f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // terracotta in the sun
-    {"BRUTALIST:MOONLIGHT", {true, {0.58f, 0.73f, 1.00f}}},
     {"BRUTALIST:MORNING", {true, {1.00f, 0.75f, 0.18f}}},
-    {"BRUTALIST:WINTER", {true, {0.29f, 0.58f, 0.97f}}},
     {"CELESTIAL OCEAN:FIRST LIGHT", {true, {1.00f, 0.42f, 0.27f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // its nebula's heart
-    {"CELESTIAL OCEAN:ICE MOON", {true, {0.08f, 0.84f, 0.77f}}},
-    {"CELESTIAL OCEAN:MIDNIGHT", {true, {0.44f, 0.55f, 1.00f}}},
     {"CELESTIAL OCEAN:RED GIANT", {true, {1.00f, 0.60f, 0.20f}}},
     {"CITY:BLUE HOUR", {true, {1.00f, 0.82f, 0.30f}}},
     {"CITY:FOG", {true, {0.37f, 0.88f, 0.64f}}},
@@ -49,16 +42,12 @@
     {"FLUO:CONCRETE", {true, {1.00f, 0.93f, 0.16f}}},
     {"FLUO:NIGHT BLUE", {true, {0.78f, 1.00f, 0.16f}}},
     {"FRACTAL:APRICOT", {true, {0.25f, 0.80f, 0.86f}}},
-    {"FRACTAL:OBSIDIAN", {true, {0.95f, 0.95f, 0.98f}}},
-    {"FRACTAL:RAINBOW", {true, {0.96f, 0.95f, 1.00f}}},
     {"FRACTAL:SUNSHINE", {true, {1.00f, 0.81f, 0.18f}}},
     {"GIANT TREE:CANDY", {true, {0.56f, 0.42f, 1.00f}, {1.00f, 0.52f, 0.80f}, DropTint::RISING}}, // violet, up to its blossom
     {"GIANT TREE:MEADOW", {true, {1.00f, 0.47f, 0.71f}}},                           // all in blossom
     {"GLACIER:AURORA", {true, {0.30f, 0.78f, 1.00f}, {0.68f, 0.54f, 1.00f}, DropTint::UP}}, // from its ice to the night
-    {"GLACIER:DEEP", {true, {0.91f, 0.94f, 1.00f}}},
     {"GLACIER:SUNSET", {true, {1.00f, 0.71f, 0.21f}, {0.93f, 0.40f, 0.68f}, DropTint::UP}},
     {"ISLANDS:LAGOON", {true, {1.00f, 0.82f, 0.23f}}},                              // the sun
-    {"ISLANDS:PINK HOUR", {true, {0.16f, 0.80f, 0.83f}}},
     {"KINTSUGI:NERO & GOLD", {true, {1.00f, 0.73f, 0.20f}}},                        // all gold
     {"KINTSUGI:OBSIDIAN & PLATINUM", {true, {0.95f, 0.95f, 0.97f}}},
     {"KINTSUGI:PORPHYRY & GOLD", {true, {1.00f, 0.78f, 0.30f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // its sparks' gold
@@ -72,14 +61,8 @@
     {"LIGHTSOURCE:SILVER", {true, {0.94f, 0.95f, 0.98f}}},
     {"LIGHTSOURCE:TUNGSTEN", {true, {1.00f, 0.65f, 0.17f}}},
     {"LOST PANDA:LANTERN", {true, {0.58f, 0.84f, 0.18f}}},                          // bamboo
-    {"MANGA:AI", {true, {0.25f, 0.42f, 0.94f}}},
-    {"MANGA:AKA", {true, {0.17f, 0.16f, 0.20f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // its ink
-    {"MANGA:NEWSPRINT", {true, {0.93f, 0.45f, 0.12f}}},
     {"MANGA:SHONEN", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // one spot color
-    {"MANGA:YORU", {true, {0.51f, 0.60f, 1.00f}}},
-    {"MEGACITY:AURORA", {true, {0.65f, 0.48f, 1.00f}}},
     {"MEGACITY:DUNE", {true, {1.00f, 0.84f, 0.31f}}},
-    {"MEGACITY:NEON", {true, {0.18f, 0.90f, 0.69f}}},
     {"MEGACITY:TWILIGHT", {true, {0.99f, 0.78f, 0.23f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // its lit windows
     {"NEON:AURORA", {true, {0.54f, 0.94f, 0.29f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{0.25f, 0.88f, 0.77f}, {0.50f, 0.57f, 1.00f}, {0.82f, 0.49f, 1.00f}}}},
     {"NEON:EMBER", {true, {1.00f, 0.69f, 0.18f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::PLAIN, false, 3, {{1.00f, 0.43f, 0.24f}, {1.00f, 0.89f, 0.29f}, {1.00f, 0.35f, 0.64f}}}},
@@ -137,13 +120,11 @@
     {"SUMI:SUMI & SHU", {true, {0.35f, 0.49f, 0.86f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // an indigo ink, flooded
     {"SUMI:URUSHI & SILVER", {true, {0.90f, 0.92f, 0.96f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // silver
     {"SUMI:YORU & GOLD", {true, {1.00f, 0.73f, 0.24f}, vec3(-1.f), DropTint::TINT, 0.00f}},
-    {"SWISS POSTER:GRAND SOM", {true, {0.12f, 0.48f, 0.34f}, {0.96f, 0.71f, 0.18f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // its firs, its sun
     {"SWISS POSTER:LAKE AT DUSK", {true, {0.42f, 0.27f, 0.59f}, {0.98f, 0.55f, 0.43f}, DropTint::POSTER, 0.00f}}, // its viaduct, its evening light
     {"TERRARIUM:MOSS", {true, {0.47f, 0.86f, 0.13f}}},                              // young shoots
     {"TIDE POOL:MORNING", {true, {0.89f, 0.91f, 0.94f}}},                           // silver
     {"TILES:BYZANTINE", {true, {0.96f, 0.75f, 0.21f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::GOLD}}, // its gold tesserae
     {"TILES:ROMAN", {true, {0.95f, 0.93f, 0.89f}}},                                 // marble
-    {"TILES:TRENCADIS", {true, {0.19f, 0.74f, 0.90f}}},
     {"TOPOGRAPHY:CYANOTYPE", {true, {0.95f, 0.97f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.00f}},
     {"TOPOGRAPHY:GRAPHITE", {true, {0.17f, 0.18f, 0.20f}, vec3(-1.f), DropTint::TINT, 0.00f}}, // graphite
     {"TOPOGRAPHY:QUADRANGLE", {true, {0.35f, 0.61f, 0.94f}, vec3(-1.f), DropTint::SCALE, 0.00f, DropTint::Look::GOLD, false, 3, {{0.45f, 0.80f, 0.58f}, {0.86f, 0.86f, 0.38f}, {0.96f, 0.64f, 0.30f}}}}, // its own map
@@ -174,3 +155,27 @@
     {"MYCELIUM:EMBER", {true, {1.00f, 0.37f, 0.59f}, {0.83f, 0.49f, 1.00f}, DropTint::RISING}},
     {"MYCELIUM:JADE", {true, {1.00f, 0.66f, 0.27f}, {1.00f, 0.37f, 0.55f}, DropTint::RISING}},
     {"ORBITAL STATION", {true, {1.00f, 1.00f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::SHINE}}, // its modules lit, in their own colors
+    {"BRUTALIST:DUSK", {true, {1.00f, 0.69f, 0.29f}}},                              // its lit windows
+    {"BRUTALIST:WINTER", {true, {1.00f, 0.55f, 0.39f}}},                            // its crane, warm in the grey
+    {"BRUTALIST:MOONLIGHT", {true, {1.00f, 0.82f, 0.48f}}},                         // its lit windows
+    {"FRACTAL:OBSIDIAN", {true, {1.00f, 0.94f, 0.81f}}},                            // a warm white
+    {"FRACTAL:RAINBOW", {true, {1.00f, 0.71f, 0.36f}, {0.80f, 0.49f, 1.00f}, DropTint::RISING}}, // its warm lines, its violet
+    {"FRACTAL:MIDNIGHT", {true, {0.50f, 0.55f, 1.00f}, {0.91f, 0.52f, 0.94f}, DropTint::RISING}},
+    {"GLACIER:DEEP", {true, {0.60f, 0.36f, 1.00f}, {0.25f, 0.58f, 1.00f}, DropTint::ACROSS}}, // its violet, its blue
+    {"GLACIER:ICE", {true, {0.17f, 0.82f, 0.80f}, {0.30f, 0.60f, 1.00f}, DropTint::ACROSS}}, // its two ices
+    {"ISLANDS:PINK HOUR", {true, {1.00f, 0.54f, 0.53f}}},                           // a coral pink
+    {"ISLANDS:MOONLIGHT", {true, {1.00f, 0.94f, 0.81f}}},                           // the moon
+    {"MANGA:AKA", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // as SHONEN
+    {"MANGA:AI", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // as SHONEN
+    {"MANGA:YORU", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // as SHONEN
+    {"MANGA:NEWSPRINT", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // as SHONEN
+    {"SWISS POSTER:GRAND SOM", {true, {0.12f, 0.48f, 0.34f}, {0.91f, 0.60f, 0.07f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // its firs, its sun
+    {"SWISS POSTER:AUTUMN VALLEY", {true, {0.16f, 0.42f, 0.33f}, {0.90f, 0.49f, 0.13f}, DropTint::POSTER, 0.00f}}, // its firs, its larches
+    {"SWISS POSTER:WINTER MORNING", {true, {0.17f, 0.38f, 0.64f}, {0.93f, 0.63f, 0.19f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // its train, its windows
+    {"TILES:TRENCADIS", {true, {0.80f, 0.25f, 0.16f}, {0.94f, 0.71f, 0.16f}, DropTint::POSTER, 0.72f, DropTint::Look::GOLD}}, // its red and its yellow
+    {"CELESTIAL OCEAN:ICE MOON", {true, {0.08f, 0.84f, 0.77f}, {0.94f, 0.98f, 1.00f}, DropTint::RISING}}, // turquoise and white
+    {"CELESTIAL OCEAN:MIDNIGHT", {true, {0.35f, 0.51f, 1.00f}, {0.94f, 0.96f, 1.00f}, DropTint::RISING}}, // blue and white
+    {"MEGACITY:AURORA", {true, {0.66f, 0.45f, 1.00f}, {1.00f, 0.56f, 0.43f}, DropTint::RISING}}, // its violet, its warm lights
+    {"ARCHITECT:TROPICS", {true, {1.00f, 0.70f, 0.11f}, {0.82f, 0.81f, 0.78f}, DropTint::POSTER, 0.72f, DropTint::Look::GOLD}}, // its cranes' hooks, light concrete
+    {"ARCHITECT:PINEWOOD", {true, {0.92f, 0.38f, 0.22f}, {0.82f, 0.81f, 0.78f}, DropTint::POSTER}}, // its cranes, light concrete
+    {"MEGACITY:NEON", {true, {1.00f, 0.36f, 0.75f}, {0.13f, 0.83f, 0.70f}, DropTint::POSTER, 0.60f}}, // its pink, its green

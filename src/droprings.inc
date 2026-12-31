@@ -3,9 +3,8 @@
     // well (before the hit or after it), or a red, which would read as danger.
     {"ABYSS:VIOLET VEIL", {{0.92f, 0.83f, 1.00f}, {0.75f, 0.47f, 1.00f}}},
     {"ABYSS:CORAL GHOST", {{0.99f, 0.98f, 0.99f}, {0.84f, 0.82f, 0.84f}}},
-    {"ARCHITECT:TROPICS", {{0.90f, 0.89f, 0.86f}, {0.68f, 0.66f, 0.62f}}},                 // raw concrete, as its blocks
-    {"ARCHITECT:PINEWOOD", {{0.99f, 0.99f, 1.f}, {0.78f, 0.80f, 0.83f}}},                 
     {"ARCHITECT", {{1.f, 0.88f, 0.50f}, {1.f, 0.74f, 0.20f}, 0.9f}},                   // its cranes
+    {"ARCHITECT:PINEWOOD", {{1.00f, 0.86f, 0.81f}, {0.94f, 0.54f, 0.41f}}},
     {"BAUHAUS:DESSAU", {{0.12f, 0.22f, 0.52f}, {0.24f, 0.40f, 0.78f}}},
     {"BAUHAUS:NACHT", {{1.f, 0.90f, 0.55f}, {0.98f, 0.77f, 0.16f}}},
     {"BAUHAUS:MOHOLY", {{0.14f, 0.15f, 0.19f}, {0.34f, 0.40f, 0.52f}}},
@@ -22,6 +21,8 @@
     {"BRICKS:CLASSIC", {{0.12f, 0.27f, 0.60f}, {0.26f, 0.46f, 0.86f}}},
     {"BRICKS:EARTH", {{0.40f, 0.25f, 0.16f}, {0.66f, 0.43f, 0.24f}}},
     {"BRUTALIST", {{1.f, 0.95f, 0.80f}, {1.f, 0.82f, 0.45f}, 0.85f}},                  // the sun on the concrete
+    {"BRUTALIST:WINTER", {{1.00f, 0.86f, 0.80f}, {1.00f, 0.62f, 0.47f}}},
+    {"BRUTALIST:MOONLIGHT", {{1.00f, 0.94f, 0.80f}, {1.00f, 0.82f, 0.48f}}},
     {"CELESTIAL OCEAN:FIRST LIGHT", {{1.f, 0.84f, 0.94f}, {0.95f, 0.56f, 0.88f}}},     // its nebula
     {"CELESTIAL OCEAN:MIDNIGHT", {{0.86f, 0.90f, 1.f}, {0.58f, 0.68f, 1.f}}},
     {"CELESTIAL OCEAN:RED GIANT", {{1.f, 0.90f, 0.76f}, {1.f, 0.72f, 0.46f}}},
@@ -51,21 +52,22 @@
     {"FRACTAL:SAGE", {{0.88f, 0.99f, 0.88f}, {0.56f, 0.88f, 0.70f}}},
     {"FRACTAL:MIDNIGHT", {{0.84f, 0.85f, 1.f}, {0.58f, 0.60f, 1.f}}},
     {"FRACTAL:RAINBOW", {{0.92f, 0.86f, 1.f}, {0.74f, 0.60f, 1.f}}},
-    {"FRACTAL:OBSIDIAN", {{0.94f, 0.94f, 0.96f}, {0.68f, 0.69f, 0.75f}}},
+    {"FRACTAL:OBSIDIAN", {{1.00f, 0.96f, 0.89f}, {0.94f, 0.85f, 0.66f}}},
     {"GARDEN:SPRING DAY", {{0.36f, 0.22f, 0.15f}, {0.56f, 0.36f, 0.23f}}},             // its earth
     {"GARDEN:APRIL RAIN", {{0.20f, 0.27f, 0.36f}, {0.36f, 0.47f, 0.60f}}},
     {"GARDEN:GOLDEN DUSK", {{1.f, 0.93f, 0.78f}, {1.f, 0.82f, 0.52f}, 0.9f}},
     {"GIANT TREE:CANDY", {{0.86f, 0.81f, 1.00f}, {0.56f, 0.40f, 1.00f}}},
-    {"GLACIER:DEEP", {{0.97f, 0.98f, 1.00f}, {0.80f, 0.82f, 0.88f}}},
     {"GLACIER:SUNSET", {{1.00f, 0.91f, 0.75f}, {1.00f, 0.71f, 0.21f}}},
+    {"GLACIER:DEEP", {{0.90f, 0.86f, 1.00f}, {0.66f, 0.54f, 1.00f}}},
     {"GLOWING FOREST:FOXFIRE", {{1.f, 0.80f, 0.92f}, {1.f, 0.35f, 0.70f}}},                  // (one of the two colors of its ground)
     {"GLOWING FOREST:MOONSHADE", {{1.f, 0.96f, 0.72f}, {0.96f, 0.86f, 0.32f}}},
     {"GLOWING FOREST:HONEYCAP", {{0.78f, 0.93f, 1.f}, {0.28f, 0.74f, 0.94f}}},
     {"GLOWING FOREST:SPOREBLOOM", {{0.78f, 0.93f, 1.f}, {0.28f, 0.74f, 0.94f}}},
     {"GLOWING FOREST:VERDIGRIS", {{1.f, 0.80f, 0.92f}, {1.f, 0.35f, 0.70f}}},
     {"ISLANDS:LAGOON", {{1.f, 0.74f, 0.42f}, {1.f, 0.60f, 0.28f}, 0.9f}},
-    {"ISLANDS:PINK HOUR", {{1.f, 0.88f, 0.93f}, {1.f, 0.58f, 0.78f}, 0.85f}},
     {"ISLANDS:SUNSET", {{1.f, 0.92f, 0.70f}, {1.f, 0.76f, 0.34f}, 0.85f}},
+    {"ISLANDS:PINK HOUR", {{1.00f, 0.88f, 0.86f}, {1.00f, 0.60f, 0.58f}}},
+    {"ISLANDS:MOONLIGHT", {{1.00f, 0.96f, 0.89f}, {0.94f, 0.85f, 0.66f}}},
     {"KINTSUGI:BASALT & COPPER", {{1.f, 0.84f, 0.70f}, {0.90f, 0.60f, 0.42f}}},
     {"KINTSUGI:SLATE & SILVER", {{0.97f, 0.98f, 0.99f}, {0.80f, 0.82f, 0.85f}}},
     {"KINTSUGI:SODALITE & GOLD", {{0.77f, 0.84f, 0.99f}, {0.29f, 0.50f, 0.98f}}},
@@ -88,8 +90,8 @@
     {"MANGA", {{0.08f, 0.07f, 0.10f}, {0.24f, 0.22f, 0.30f}, 0.95f}},                  // its ink (nearly solid: its panels' lines would show through)
     {"MANGA:NEWSPRINT", {{0.16f, 0.12f, 0.10f}, {0.36f, 0.30f, 0.25f}, 0.95f}},
     {"MANGA:AKA", {{0.15f, 0.08f, 0.10f}, {0.36f, 0.24f, 0.27f}, 0.95f}},
-    {"MANGA:YORU", {{0.88f, 0.92f, 1.f}, {0.60f, 0.69f, 0.96f}, 0.95f}},
     {"MANGA:AI", {{0.10f, 0.16f, 0.37f}, {0.27f, 0.38f, 0.66f}, 0.95f}},
+    {"MANGA:YORU", {{1.00f, 0.90f, 0.75f}, {1.00f, 0.68f, 0.28f}}},
     {"MEGACITY:NEON", {{0.74f, 0.97f, 0.90f}, {0.18f, 0.90f, 0.69f}}},
     {"MEGACITY:AURORA", {{0.89f, 0.83f, 1.00f}, {0.65f, 0.48f, 1.00f}}},
     {"MEGACITY:DUNE", {{1.00f, 0.95f, 0.78f}, {1.00f, 0.84f, 0.31f}}},
@@ -147,12 +149,12 @@
     {"SUMI:YORU & GOLD", {{0.96f, 0.88f, 0.68f}, {0.80f, 0.64f, 0.32f}}},
     {"SWISS POSTER", {{1.f, 0.86f, 0.42f}, {1.f, 0.72f, 0.22f}, 0.9f}},                // its sun
     {"SWISS POSTER:LAKE AT DUSK", {{1.f, 0.82f, 0.68f}, {1.f, 0.67f, 0.50f}, 0.9f}},
-    {"SWISS POSTER:AUTUMN VALLEY", {{0.18f, 0.52f, 0.56f}, {0.32f, 0.68f, 0.70f}, 0.9f}},
-    {"SWISS POSTER:WINTER MORNING", {{0.18f, 0.50f, 0.58f}, {0.32f, 0.66f, 0.74f}, 0.9f}},
+    {"SWISS POSTER:AUTUMN VALLEY", {{1.00f, 0.86f, 0.54f}, {0.94f, 0.63f, 0.19f}}},
+    {"SWISS POSTER:WINTER MORNING", {{0.14f, 0.34f, 0.53f}, {0.30f, 0.53f, 0.75f}}},
     {"TERRARIUM:DESERT", {{0.09f, 0.42f, 0.40f}, {0.20f, 0.64f, 0.58f}}},              // its cactus
     {"TERRARIUM:ORCHID", {{0.96f, 0.72f, 0.90f}, {0.90f, 0.42f, 0.76f}}},
     {"TILES:ROMAN", {{0.98f, 0.98f, 0.96f}, {0.83f, 0.81f, 0.78f}}},
-    {"TILES:TRENCADIS", {{0.74f, 0.92f, 0.97f}, {0.19f, 0.74f, 0.90f}}},
+    {"TILES:TRENCADIS", {{1.00f, 0.94f, 0.75f}, {0.94f, 0.72f, 0.24f}}},
     {"TOPOGRAPHY:SWISS", {{0.09f, 0.21f, 0.42f}, {0.16f, 0.35f, 0.62f}}},              // its deepest water
     {"TOPOGRAPHY:QUADRANGLE", {{0.09f, 0.21f, 0.42f}, {0.16f, 0.35f, 0.62f}}},
     {"TOPOGRAPHY:GLACIER", {{0.09f, 0.21f, 0.42f}, {0.16f, 0.35f, 0.62f}}},
