@@ -133,7 +133,7 @@ public:
         Handling handling;      // OPTIONS > HANDLING
         int shake = -1;         // OPTIONS > WELL SHAKE (WellShake::Level; -1: not said)
         int beatShake = -1;     // OPTIONS > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
-        int dropFrame = -1, dropBlocks = -1; // OPTIONS > GRAPHICS > DROP FRAME, DROP BLOCKS: 0 off, 1 on (-1: never chosen, on)
+        int dropFrame = -1, dropBlocks = -1; // OPTIONS > GRAPHICS > DROP FRAME, DROP BLOCKS: 0 off, 1 on (-1: never chosen: the frame off, the blocks on)
         int light = -1;         // OPTIONS > MENU COLORS: 0 dark, 1 light
         int freeMode = -1;
         std::string oneWorld, oneVariant, variantsOff;
@@ -164,7 +164,7 @@ public:
     int beatShake() const { return beatShake_; }           // OPTIONS > SHAKE ON BEAT
     // OPTIONS > GRAPHICS > DROP FRAME: rings and a thick frame round the well tell the drop (DropRings); DROP BLOCKS: so do the
     // blocks, in the drop's colors (DropTint).
-    bool dropFrame() const { return dropFrame_ != 0; }
+    bool dropFrame() const { return dropFrame_ > 0; }
     bool dropBlocks() const { return dropBlocks_ != 0; }
     static constexpr float TRY_FALL = 1.5f; // its small well's fall, rows a second
     bool takeCut() { return std::exchange(tryCut_, false); } // a piece appeared or turned in it (Input::cutShift)

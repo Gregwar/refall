@@ -254,7 +254,7 @@ against the left or right wall, harder when it slid there, or pushed into it aga
 **SHAKE ON BEAT** (OFF, EVERY BEAT, EVERY 2 BEATS; EVERY BEAT at first; nothing with WELL SHAKE off): in a drop, lightly, on its beats too, from its hit on.
 The host does it over the finished picture; HOLD, NEXT and the HUD stay where they are. Kept as the others (`well-shake`, `shake-beats`).
 
-**OPTIONS > GRAPHICS > DROP FRAME** (ON, OFF; ON at first; `--no-drop-frame` goes without): a drop told by rings that close in on the well's frame, which stays thick
+**OPTIONS > GRAPHICS > DROP FRAME** (ON, OFF; OFF at first; `--drop-frame` puts it on): a drop told by rings that close in on the well's frame, which stays thick
 through it (`src/droprings.cpp`). **DROP BLOCKS** (ON, OFF; ON at first; `--no-drop-blocks` goes without): the blocks tell it too, all in one vivid tint of the world's
 or two (`src/droptint.cpp`); off, they keep their own colors through the drop. Each by itself, taken up at once, even in the middle of a drop, and kept (`drop-frame`,
 `drop-blocks`) for every slot.
@@ -304,7 +304,7 @@ again, and from then on uses that one, updated once a week. Songs are downloaded
 Options: `--in-order` (play songs in order: folders alphabetically, playlists in their order; the default is a random order), `--seed N` (repeat a run), `--world NAME[:VARIANT]` (play every song in that world, e.g. `--world vector`
 or `--world "vector:monarch"`, as the bottom-left corner names it; the terminal prints the command that shows
 the same world again), `--world-on-peak` (a long song may also change world when it rises into a peak),
-`--autoplay`, `--mute`, `--no-drop-frame` and `--no-drop-blocks` (a drop without its rings and thick frame, without its colors in the blocks), `--size WxH`,
+`--autoplay`, `--mute`, `--drop-frame` and `--no-drop-blocks` (a drop with its rings and thick frame, without its colors in the blocks), `--size WxH`,
 `--shots PREFIX N` (renders N screenshots of different worlds and exits), `--phase-shots PREFIX` (one screenshot per scene level of a song),
 `--transition-shots PREFIX N` (at `--shot-time` in the song, with a filled board, changes from `--world` to `--to NAME`
 with `--transition NAME`, saves N frames across the change and exits),
