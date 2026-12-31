@@ -178,7 +178,7 @@ layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec4 aA; // x, y, half, mask
 layout(location = 2) in vec4 aB; // fill rgb, alpha
 layout(location = 3) in vec4 aC; // kind, form-line inset, form-line alpha, shrink
-layout(location = 4) in vec4 aD; // line rgb, -
+layout(location = 4) in vec4 aD; // line rgb; a tint changing for the drop's: its type + 1 + 0.9 x how far (else 0)
 uniform mat4 uVP;
 out vec2 vLocal;
 out vec2 vWorld;
@@ -207,6 +207,7 @@ out vec4 frag;
 uniform float uLineW;
 uniform float uBridge;
 uniform vec3 uBridgeInk;
+uniform vec3 uDrop[7]; // the tints of the song's drop
 
 bool has(int m, int b) { return ((m >> b) & 1) != 0; }
 // Signed distance (cell units) to the outline of the shape the cell belongs to: its neighbors of the same piece
@@ -266,6 +267,11 @@ void main() {
     float in1 = 1.0 - smoothstep(lw * 0.5, lw * 0.5 + aa, abs(sd + vC.y));
     float in2 = 1.0 - smoothstep(lw * 0.5, lw * 0.5 + aa, abs(sd + vC.y * 2.0));
     float la = clamp(edge * 0.85 + (in1 * 0.55 + in2 * 0.0) * vC.z, 0.0, 1.0) * (1.0 - uBridge);
+    if (vD.w > 0.5) { // the drop's tint comes in behind a contour line, from the outline to the heart
+        float reach = min(-sd, 0.455), front = 0.55 * fract(vD.w) / 0.9 - 0.05;
+        fillC = mix(fillC, mix(uDrop[int(vD.w) - 1], uBridgeInk, uBridge), 1.0 - smoothstep(-aa, aa, reach - front));
+        la = max(la, 0.85 * (1.0 - smoothstep(lw * 0.6, lw * 0.6 + aa, abs(reach - front))) * (1.0 - uBridge));
+    }
     vec3 c = mix(fillC, lineC, la);
     float a = fill * vB.a;
     frag = vec4(c * a, a);
