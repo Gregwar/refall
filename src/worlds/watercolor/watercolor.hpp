@@ -27,6 +27,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
     // A painting (linear RGB once loaded; the pigments as the color of a full wash on white paper).
@@ -58,7 +59,9 @@ private:
     void drawPanels(const std::vector<HudRect>& panels);
     int pickVariant(const SongLook& look) const;
     vec2 skySpot(bool big);      // somewhere in the painted sky, away from the well and the columns
-    vec3 pieceK(int type) const;
+    vec3 pieceK(int type, float drop = 0.f) const; // (drop: how far it has changed for the drop's pigment)
+    // A piece's cell: at the drop's hit the other pigment runs into its wash (the cell shader; `mask` says how far).
+    void wash(float x, float y, float half, int mask, int type, float drop, float alpha, int kind, float wet, float seed, float extra);
     vec3 dropColor(float wp);
 
     // ---- Text: lettered by the host (hudLine), as ink in the painting's pigment.
@@ -101,11 +104,11 @@ private:
     int beatCount_ = 0;
 
     // ---- Effects.
-    struct Lifted { float x, y, t, delay; int type; };       // a cleared cell being lifted
+    struct Lifted { float x, y, t, delay; int type; float drop; }; // a cleared cell being lifted (drop: World::thrownAt)
     std::vector<Lifted> lifted_;
-    struct Running { float x, y, t, delay; int type; float seed; }; // game over: the stack running down
+    struct Running { float x, y, t, delay; int type; float seed, drop; }; // game over: the stack running down
     std::vector<Running> running_;
-    struct Dot { vec2 p; float r, t, life; vec3 K; };        // spatter on the well's paper
+    struct Dot { vec2 p; float r, t, life; int type; float drop; }; // spatter on the well's paper
     struct Bloom { vec2 p; float r, t, life; vec3 K; float strength, seed; int kind; };
     std::vector<Bloom> blooms_;
     std::vector<Dot> dots_;

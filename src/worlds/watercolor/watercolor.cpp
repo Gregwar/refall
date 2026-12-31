@@ -418,7 +418,9 @@ TransitionHints WatercolorWorld::hints() const {
 }
 
 // (laid thicker than the palette's wash: the pieces stand out on the paper)
-vec3 WatercolorWorld::pieceK(int type) const { return absorb(pal_.piece[std::clamp(type, 0, 6)], pal_.paper) * 1.65f; }
+vec3 WatercolorWorld::pieceK(int type, float drop) const {
+    return absorb(blockColor(pal_.piece[std::clamp(type, 0, 6)], type, drop), pal_.paper) * 1.65f;
+}
 
 // A drop's pigment: the sky's own colors when calm, more of the accent and the sun as it rises.
 vec3 WatercolorWorld::dropColor(float wp) {
@@ -472,7 +474,7 @@ void WatercolorWorld::onEvent(const GameEvent& ev, const Game&) {
             const float dist = rng_.range(0.6f, 1.3f);
             d.p = v2(cx + std::cos(a) * dist * 1.4f, minY - 0.5f + std::sin(a) * dist * 0.4f);
             if (std::fabs(d.p.x) > 5.f || d.p.y < -10.f) continue;
-            d.r = rng_.range(0.05f, 0.09f); d.t = 0.f; d.life = rng_.range(0.6f, 0.9f); d.K = pieceK(type);
+            d.r = rng_.range(0.05f, 0.09f); d.t = 0.f; d.life = rng_.range(0.6f, 0.9f); d.type = type; d.drop = dropLoose();
             dots_.push_back(d);
         }
         break;
@@ -485,6 +487,7 @@ void WatercolorWorld::onEvent(const GameEvent& ev, const Game&) {
             Lifted l;
             l.x = p.x; l.y = p.y; l.t = 0.f; l.type = std::clamp(c.type, 0, 6);
             l.delay = rng_.range(0.f, 0.06f);
+            l.drop = dropAt(c.x, c.y);
             lifted_.push_back(l);
         }
         if (quadClear) {
@@ -504,7 +507,7 @@ void WatercolorWorld::onEvent(const GameEvent& ev, const Game&) {
         // the wet sheet tilted: the stack runs down in drips and is washed away
         for (auto& c : ev.cells) {
             const vec3 p = layout::cellPos((float)c.x, (float)c.y);
-            running_.push_back({p.x, p.y, 0.f, (Game::H - 1 - c.y) * 0.02f + rng_.range(0.f, 0.15f), std::clamp(c.type, 0, 6), rng_.uniform()});
+            running_.push_back({p.x, p.y, 0.f, (Game::H - 1 - c.y) * 0.02f + rng_.range(0.f, 0.15f), std::clamp(c.type, 0, 6), rng_.uniform(), dropAt(c.x, c.y)});
         }
         overT_ = 0.f;
         break;
@@ -567,9 +570,9 @@ void WatercolorWorld::simulate(const Game& game, const MusicState& music, float 
 
     // Effects age.
     // a line clear runs at the real speed, even in slow motion (the row must not hide the stack for long)
-    for (auto& l : lifted_) l.t += dt * clearPace_;
+    for (auto& l : lifted_) { l.t += dt * clearPace_; l.drop = thrownAt(l.drop); }
     lifted_.erase(std::remove_if(lifted_.begin(), lifted_.end(), [](const Lifted& l) { return l.t > l.delay + 0.45f; }), lifted_.end());
-    for (auto& r : running_) r.t += dt;
+    for (auto& r : running_) { r.t += dt; r.drop = thrownAt(r.drop); }
     running_.erase(std::remove_if(running_.begin(), running_.end(), [](const Running& r) { return r.t > r.delay + 3.2f; }), running_.end());
     for (auto& b : blooms_) {
         b.t += wdt;
@@ -578,7 +581,7 @@ void WatercolorWorld::simulate(const Game& game, const MusicState& music, float 
         b.p.x += d.x * dt; b.p.y += d.y * dt;
     }
     blooms_.erase(std::remove_if(blooms_.begin(), blooms_.end(), [](const Bloom& b) { return b.t > b.life; }), blooms_.end());
-    for (auto& d : dots_) d.t += wdt;
+    for (auto& d : dots_) { d.t += wdt; d.drop = thrownAt(d.drop); }
     dots_.erase(std::remove_if(dots_.begin(), dots_.end(), [](const Dot& d) { return d.t > d.life; }), dots_.end());
     floodT_ += wdt;
     flood_ = floodT_ < 0.6f ? smoothstepf(0.f, 0.6f, floodT_) : 1.f - smoothstepf(2.f, 7.f, floodT_);
@@ -596,14 +599,20 @@ void WatercolorWorld::cell(float x, float y, float half, int mask, const vec3& K
                       {body.x, body.y, body.z, bodyAmt}});
 }
 
+void WatercolorWorld::wash(float x, float y, float half, int mask, int type, float drop, float alpha, int kind, float wet, float seed, float extra) {
+    const vec3 body = blockColor(pal_.piece[std::clamp(type, 0, 6)], type, drop);
+    if (drop <= 0.f || drop >= 1.f) { cell(x, y, half, mask, pieceK(type, drop), alpha, kind, wet, seed, extra, body, pal_.body); return; }
+    cell(x, y, half, mask, pieceK(type), alpha, kind, wet, seed, extra, body, pal_.body);
+    if (!cells_.empty()) cells_.back().a0[3] += 256.f * (1.f + std::clamp(type, 0, 6)) + 0.9f * drop;
+}
+
 void WatercolorWorld::pencilLine(vec2 a, vec2 b, float width, float alpha, float seed) {
     if (alpha <= 0.003f) return;
     pencil_.push_back({{a.x, a.y, b.x, b.y}, {width, alpha, seed, 0.f}});
 }
 
 void WatercolorWorld::buildBoard(const Game& g) {
-    const float body = pal_.body;
-    auto bodyCol = [&](int type) { return pal_.piece[std::clamp(type, 0, 6)]; };
+
     // Same-color neighbors merge into one wash: an 8-bit mask of them (L R D U, LD RD LU RU).
     auto maskAt = [&](int x, int y, auto same) {
         int m = 0;
@@ -625,27 +634,27 @@ void WatercolorWorld::buildBoard(const Game& g) {
             };
             const vec3 p = layout::cellPos((float)x, y - off);
             const float age = c.flash > 0.f ? (1.f - c.flash) * Game::LOCK_FX_SECONDS : 9.f;
-            const float wet = 1.f - smoothstepf(0.1f, 2.2f, age);
-            cell(p.x, p.y, 0.5f, maskAt(x, y, same), pieceK(c.type), layout::shown(p.y), 0, wet, (float)c.type * 1.7f, 0.f, bodyCol(c.type), body);
+            const float drop = dropAt(x, y), wet = (1.f - smoothstepf(0.1f, 2.2f, age)) * lerpf(1.f, 0.55f, drop); // (in the drop, as it was falling)
+            wash(p.x, p.y, 0.5f, maskAt(x, y, same), c.type, drop, layout::shown(p.y), 0, wet, (float)c.type * 1.7f, 0.f);
         }
     // Cleared cells dissolving back into the paper (each cell alone: the row's wash is broken).
     for (const Lifted& l : lifted_) {
         const float t = l.t - l.delay;
         const float k = saturate(t / 0.4f);
         const float a = 1.f - smoothstepf(0.25f, 0.45f, t);
-        cell(l.x, l.y, 0.5f, 0, pieceK(l.type), a, 1, 0.f, (float)l.type * 1.7f, k, bodyCol(l.type), body);
+        wash(l.x, l.y, 0.5f, 0, l.type, l.drop, a, 1, 0.f, (float)l.type * 1.7f, k);
     }
     // Game over: the stack running down the tilted sheet.
     for (const Running& r : running_) {
         const float t = std::max(0.f, r.t - r.delay);
         const float run = smoothstepf(0.f, 2.2f, t);
         const float a = (1.f - smoothstepf(1.4f, 3.0f, t)) * layout::shown(r.y);
-        cell(r.x, r.y - run * 1.2f, 0.5f, 0, pieceK(r.type), a, 2, 0.6f * (1.f - run), r.seed * 9.f, run, bodyCol(r.type), body);
+        wash(r.x, r.y - run * 1.2f, 0.5f, 0, r.type, r.drop, a, 2, 0.6f * (1.f - run), r.seed * 9.f, run);
     }
     // Spatter.
     for (const Dot& d : dots_) {
         const float a = smoothstepf(0.f, 0.05f, d.t) * (1.f - smoothstepf(d.life * 0.6f, d.life, d.t));
-        cell(d.p.x, d.p.y, d.r, 0, d.K, a, 3, 0.f, d.p.x * 3.1f + d.p.y);
+        cell(d.p.x, d.p.y, d.r, 0, pieceK(d.type, d.drop), a, 3, 0.f, d.p.x * 3.1f + d.p.y);
     }
     // The falling piece (wet, being painted) and its ghost (the pencil underdrawing).
     if (g.hasPiece() && !g.over()) {
@@ -682,7 +691,7 @@ void WatercolorWorld::buildBoard(const Game& g) {
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            cell(w.x, w.y, 0.5f, maskAt(c[0], c[1], inPiece), pieceK(p.type), 1.f, 0, 0.55f, (float)p.type * 1.7f, 0.f, bodyCol(p.type), body);
+            wash(w.x, w.y, 0.5f, maskAt(c[0], c[1], inPiece), p.type, dropLoose(), 1.f, 0, 0.55f, (float)p.type * 1.7f, 0.f);
         }
     }
     // Previews: small dry washes.
@@ -703,7 +712,9 @@ void WatercolorWorld::buildBoard(const Game& g) {
         };
         for (auto& c : cells) {
             const vec2 pos = v2(center.x + (c[0] - (minx + maxx) * 0.5f) * sc, center.y - (c[1] - (miny + maxy) * 0.5f) * sc);
-            cell(pos.x, pos.y, 0.5f * sc, maskAt(c[0], c[1], inPiece), pieceK(type), alpha, 0, 0.f, (float)type * 1.7f, 0.f, bodyCol(type), body);
+            wash(pos.x, pos.y, 0.5f * sc, maskAt(c[0], c[1], inPiece), type, dropLoose(), alpha, 0, 0.f, (float)type * 1.7f, 0.f);
+            // (laid on the landscape: in the drop with some white in it, or it would not be the stack's color)
+            if (!cells_.empty()) cells_.back().a3[3] = std::max(pal_.body, 0.85f * dropLoose());
         }
     };
     preview(g.holdType(), v2(layout::HOLD_CENTER.x, layout::HOLD_CENTER.y), layout::previewScale(0), g.holdUsed() ? 0.35f : 1.f);
@@ -982,6 +993,9 @@ void WatercolorWorld::render(const Frame& f, GLuint fbo) {
         set2f(progCell_, "uRes", (float)width_, (float)height_);
         set1f(progCell_, "uPx", px_);
         set1f(progCell_, "uGran", 0.22f + 0.2f * pal_.gran);
+        vec3 to[7];
+        for (int i = 0; i < 7; i++) to[i] = pieceK(i, 1.f);
+        glUniform3fv(ugl::U(progCell_, "uDropK"), 7, &to[0].x);
         const float bb = smoothstepf(0.2f, 0.9f, bridge);
         set1f(progCell_, "uBridge", bb);
         set3f(progCell_, "uBridgeK", absorb(bridge_.ink, vec3(std::max(0.05f, ugl::luma(bridge_.color) * 1.4f))) * 0.6f);

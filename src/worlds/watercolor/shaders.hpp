@@ -553,7 +553,8 @@ void main() {
 
 // ---------------------------------------------------------------- cells: pieces, stack, previews, spatter
 
-// a0: center xy, half size (board), neighbor mask (8 bits). a1: absorbance rgb, alpha.
+// a0: center xy, half size (board), neighbor mask (8 bits; while it changes for the drop's pigment, + 256 x (its
+// type + 1) + 0.9 x how far it is). a1: absorbance rgb, alpha.
 // a2: kind, wetness, seed, extra. a3: body color rgb (gouache, linear), body amount.
 inline const char* CELL_VS = R"(#version 330 core
 layout(location = 0) in vec2 aCorner;
@@ -590,6 +591,7 @@ uniform float uPx;           // board units per pixel
 uniform float uGran;
 uniform float uBridge;
 uniform vec3 uBridgeK;
+uniform vec3 uDropK[7];      // the pigments of the song's drop
 
 bool bit(float m, float b) { return mod(floor(m / b), 2.0) > 0.5; }
 
@@ -668,6 +670,13 @@ void main() {
     float rim = exp(-max(de, 0.0) / rimW) * (0.6 + 0.5 * fbm(nw * 4.0 + 1.0));
     dens += rim * (1.0 - wet) * 0.85;
     dens *= 1.0 + 0.18 * wet;
+    // the drop's pigment run into the wash, a backrun's dark edge ahead of it
+    if (m >= 256.0) {
+        float reach = clamp(0.5 + 2.2 * (fbm(nw * 1.3 + seed * 2.1 + 5.0) - 0.5), 0.0, 1.0);
+        float f = smoothstep(reach, reach + 0.12, fract(m) / 0.9 * 1.12);
+        K = mix(K, uDropK[int(m / 256.0) - 1], f);
+        dens += 2.4 * f * (1.0 - f);
+    }
     // lifted (a cleared cell): its pigment dissolves back into the paper, the thinnest of it first
     float lifted = kind > 0.5 && kind < 1.5 ? v2.w : 0.0;
     if (lifted > 0.0) {
