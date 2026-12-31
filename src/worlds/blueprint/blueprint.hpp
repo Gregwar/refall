@@ -36,7 +36,7 @@ public:
         vec3 piece[7];
         vec3 outline; // the parts'
     };
-    static constexpr int VARIANTS = 4; // the four sheets (drawing.cpp)
+    static constexpr int VARIANTS = 3; // the three sheets (drawing.cpp)
     static Palette sheetPalette(int v, bool drop);
     static const char* sheetName(int v);
 

@@ -14,7 +14,7 @@ uniform vec4 uView;   // center x y, half extent x y (board units)
 uniform vec3 uWell;
 uniform float uWellA, uSeed, uBridge;
 uniform vec3 uBridgeCol;
-uniform float uStyle, uDeep, uPx; // which sheet, 0..3; how far in the drop's darker one
+uniform float uStyle, uDeep, uPx; // which sheet, 0..2; how far in the drop's darker one
 uniform vec3 uLineC;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
@@ -46,16 +46,12 @@ vec3 sheet(vec2 w, float m, float well, vec2 e) {
         float fx = abs(abs(w.x) - uView.z * 0.5) , fy = abs(w.y - uView.y);
         float sx = (abs(w.x) - uView.z * 0.5) * sign(w.x), sy = w.y - uView.y;
         c *= 1.0 + calm * (exp(-fx * 5.0) * (sx > 0.0 ? 0.09 : -0.10) + exp(-fy * 5.0) * (sy > 0.0 ? 0.09 : -0.10));
-    } else if (uStyle < 2.5) {
+    } else {
         c = mix(uPaper2, uPaper, 0.5 + 0.5 * m) * (1.0 + 0.32 * exp(-dot(e, e) * 0.9));
         vec2 g = abs(fract(w + 0.5) - 0.5), G = abs(fract(w / 5.0 + 0.5) - 0.5) * 5.0;
         float dot_ = clamp(1.1 - length(g) * uPx, 0.0, 1.0);
         float big = clamp(0.9 - min(G.x, G.y) * uPx, 0.0, 1.0);
         c += uLineC * (dot_ * 0.075 + big * 0.022) * (1.0 - well * 0.6);
-    } else {
-        float roll = vnoise(vec2(w.x * 1.6, w.y * 0.02 + 5.0)) * 0.6 + vnoise(vec2(w.x * 6.0, w.y * 0.05)) * 0.4;
-        c = mix(uPaper2, uPaper, 0.25 + 0.75 * fbm(w * 0.12 + 2.0));
-        c *= 1.0 + ((roll - 0.5) * 0.13 + (fbm(w * 7.0) - 0.5) * 0.07) * calm;
     }
     c *= 1.0 - (0.16 + 0.22 * uDeep) * dot(e * vec2(0.8, 1.0), e * vec2(0.8, 1.0)) * 0.5;
     return c * (1.0 + (hash(floor(gl_FragCoord.xy)) - 0.5) * 0.03);

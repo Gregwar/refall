@@ -32,7 +32,7 @@ struct Sheet {
     unsigned piece[7]; // I O T S Z J L
     unsigned metal[METALS]; // steel brass copper dark red blue
 };
-const Sheet SHEETS[4] = {
+const Sheet SHEETS[BlueprintWorld::VARIANTS] = {
     // Prussian blue brushed on rag paper, the lines the paper's own white
     {"CYANOTYPE", 0x15467c, 0x0c3160, 0x0e3668, 0xf4f1e6, 0x7fa9cf, 0xd9e4ea, 0xffcf5a, 0xf4f1e6, 0x08213f, 0x061830, 0x071c36,
      {0x35d3f2, 0xffd23c, 0xd088f8, 0x5fd95a, 0xff7466, 0x82a8ff, 0xffa030}, {0x8fbfe8, 0xf0b440, 0xe07f4a, 0x3f6f9d, 0xe8574a, 0x3e8fe0}},
@@ -42,9 +42,6 @@ const Sheet SHEETS[4] = {
     // midnight, a CAD screen: each part on its layer
     {"CAD", 0x0c1a4a, 0x081236, 0x091439, 0x8fe9ff, 0x3f62b8, 0x7fb6ff, 0xffc233, 0xdff2ff, 0x050b24, 0x04081a, 0x040920,
      {0x22d8f5, 0xffe03a, 0xd45cf5, 0x44e07a, 0xff5a68, 0x6488ff, 0xff9026}, {0x86b4ff, 0xffc64d, 0xff7f50, 0x3856b8, 0xff4f7a, 0x2fc4e8}},
-    // bright ultramarine, an ammonia print, pure white and yellow
-    {"DIAZO", 0x2f49d8, 0x2137b4, 0x17288f, 0xffffff, 0xa0b2ff, 0xdde4ff, 0xffe64a, 0xffffff, 0x111c6c, 0x0c1452, 0x0d1658,
-     {0x42e6ff, 0xffe135, 0xff98f4, 0x62ec6c, 0xff786c, 0xc6d2ff, 0xffa636}, {0xb4c4ff, 0xffd35a, 0xff8c66, 0x4a63e0, 0xff5f86, 0x59b4ff}},
 };
 
 mat4 turnOf(float a, float b, float c, float s) { return scale(s) * rotX(a) * rotY(b) * rotZ(c); }
@@ -56,10 +53,10 @@ std::vector<vec2> ringPts(vec2 c, float r, int n) {
 }
 } // namespace
 
-const char* BlueprintWorld::sheetName(int v) { return SHEETS[v & 3].name; }
+const char* BlueprintWorld::sheetName(int v) { return SHEETS[v % VARIANTS].name; }
 
 BlueprintWorld::Palette BlueprintWorld::sheetPalette(int v, bool drop) {
-    const Sheet& s = SHEETS[v & 3];
+    const Sheet& s = SHEETS[v % VARIANTS];
     Palette p;
     p.paper = lin(drop ? s.deep : s.paper);
     p.paper2 = lin(drop ? s.deep2 : s.paper2);
@@ -252,7 +249,7 @@ void BlueprintWorld::stageMachine(const Frame& f, bool isDrop, float dt) {
     }
 
     // ---- inks
-    const Sheet& sh = SHEETS[variant_ & 3];
+    const Sheet& sh = SHEETS[variant_];
     inks_.line = pal_.line; inks_.hidden = pal_.cons; inks_.accent = pal_.accent; inks_.paper = pal_.paper;
     for (int i = 0; i < METALS; i++) inks_.metal[i] = lin(sh.metal[i]);
     inks_.light = {-0.45f, 0.65f, 0.62f};

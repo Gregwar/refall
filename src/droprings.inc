@@ -17,7 +17,6 @@
     {"BIOME:MOONLIT CLAY", {{0.88f, 0.94f, 1.f}, {0.58f, 0.78f, 1.f}}},
     {"BLUEPRINT:SLATE", {{0.86f, 0.97f, 0.93f}, {0.56f, 0.90f, 0.77f}}},
     {"BLUEPRINT:CAD", {{0.88f, 0.97f, 1.f}, {0.50f, 0.80f, 0.95f}}},                         // the light blue of its sheet, as its blocks
-    {"BLUEPRINT:DIAZO", {{0.98f, 0.98f, 1.00f}, {0.83f, 0.83f, 0.88f}}},
     {"BRICKS:CLASSIC", {{0.12f, 0.27f, 0.60f}, {0.26f, 0.46f, 0.86f}}},
     {"BRICKS:EARTH", {{0.40f, 0.25f, 0.16f}, {0.66f, 0.43f, 0.24f}}},
     {"BRUTALIST", {{1.f, 0.95f, 0.80f}, {1.f, 0.82f, 0.45f}, 0.85f}},                  // the sun on the concrete

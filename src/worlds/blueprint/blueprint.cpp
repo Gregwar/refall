@@ -482,9 +482,9 @@ void BlueprintWorld::setSong(const SongLook& t, float seconds) {
         float h = std::fmod(t.hue / TAU, 1.f);
         if (h < 0) h += 1.f;
         if (t.hasSong && t.minor && t.brightness < 0.42f) v = 2;            // CAD
-        else if (t.hasSong && !t.minor && t.brightness > 0.58f) v = h < 0.5f ? 1 : 3; // the brighter ones
+        else if (t.hasSong && !t.minor && t.brightness > 0.58f) v = h < 0.5f ? 1 : 0; // the brighter ones
         else v = (int)(h * VARIANTS) % VARIANTS;
-        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % 3)) % VARIANTS;
+        if (v == t.avoidVariant) v = (v + 1 + (int)(t.seed % (VARIANTS - 1))) % VARIANTS;
     }
     variant_ = v;
     const uint64_t old = seed_;
@@ -1182,6 +1182,6 @@ const WorldEntry& world_blueprint() {
             for (int i = 0; i < BlueprintWorld::VARIANTS; i++) v.push_back(BlueprintWorld::sheetName(i));
             return v;
         }(),
-        false, {{"VELLUM", 1}}};
+        false, {{"VELLUM", 1}, {"DIAZO", 2}}};
     return e;
 }
