@@ -20,6 +20,7 @@ public:
     explicit MenuLook(Menu& menu);
     ~MenuLook();
     void frame(int w, int h);
+    void cut() { cut_ = true; } // (the next frame at its place, no travel to it)
     // ---- the whole voyage at once: opened by up / down (or the bumpers, Page Up / Down), or for a moment as one comes in
     // (any key ends it: `opening`); up / down there go WIDE_STEP levels at a time
     static constexpr int WIDE_STEP = 10;
@@ -134,6 +135,7 @@ private:
     // ---- on a touch screen (Menu::setTouch): small words no smaller than they read there, rows a finger apart, targets
     // where the keys' names were, an arrow back; `live_` while the screen drawn is the one there (its targets count)
     static constexpr float SMALLEST = 12.f, FINGER = 45.f; // CSS pixels
+    bool cut_ = false;
     bool touch() const { return m.touch_ > 0.f; }
     float sized(float size) const { return touch() ? std::max(size, SMALLEST * m.touch_ / U) : size; }
     float apart(float step) const { return touch() ? std::max(step, FINGER * m.touch_ / U) : step; } // from a row to the next

@@ -25,7 +25,7 @@ camera going down to a level, a run starting, and the debrief's moments (a level
 best). They are in the scale of the menu's song (G minor pentatonic; the song is in
 G minor, 72.5 / 145 BPM): along the planets the notes climb four by four, each four starting one note higher, and down
 the other way. Held keys are softer, one sound makes way for the next, and all are a few dB softer while the song is quiet. None
-plays in a game nor in its pause menu (`--mute`: none at all). `REFALL_MENU_SOUNDS_LOG=1` prints each one with its time (and keeps a clip's mix, `OUT.mp4.f32`).
+plays in a game nor in its pause menu, its OPTIONS apart (`--mute`: none at all). `REFALL_MENU_SOUNDS_LOG=1` prints each one with its time (and keeps a clip's mix, `OUT.mp4.f32`).
 
 - **Voyage** first shows the voyages (on a new save with none of the player's own, it goes straight to level 1): the game's own first (**Refall**), then the ones made from the
   player's playlists (the last played first), each with its levels and how far it went (its songs beaten on any difficulty, in
@@ -217,12 +217,13 @@ the fall's pace stays at most that of a build, even if the song opens on a choru
 ## Controls in detail
 
 Keyboard and gamepad both work at the same time. A gamepad is detected at startup and on hot-plug,
-and the controls page in the pause menu follows whichever device you used last.
+and the controls page in the pause menu follows whichever device you used last. The pause menu's OPTIONS are the main menu's own
+(`Menu::openOptions`), its pages over the game paused; a change of SHADOWS or EFFECTS may wait for the next world.
 Controllers are recognised through the bundled [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB)
 (`third_party/gamecontrollerdb.txt`; extra mappings can be given in `SDL_GAMECONTROLLERCONFIG`). A controller
 missing from it still works with a generic layout.
 
-**OPTIONS > HANDLING** (`src/handling.hpp`, `src/menuhandling.cpp`; the main menu only, not the pause menu) says how held keys
+**OPTIONS > HANDLING** (`src/handling.hpp`, `src/menuhandling.cpp`; from the main menu or a game's pause) says how held keys
 repeat, for the keyboard, the gamepad (D-pad and stick) and the web's touch pad, in every mode, at once. **RESET TO** has two
 buttons that set them all: DEFAULT, the game's own, to the frame what it always did, and FAST (ARR 0, SDF INSTANT, DAS 100 ms, DCD 0, LCD 0). Left / right changes a value, faster as it is held:
 

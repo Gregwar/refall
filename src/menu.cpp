@@ -91,6 +91,23 @@ void Menu::open(Screen s, const std::string& message, const std::string& sub, bo
     }
 }
 
+void Menu::openOptions() {
+    optFrom_ = screen_;
+    overGame_ = true;
+    optLeft_ = false;
+    noteT_ = 0.f;
+    open(OPTIONS);
+    look().cut();
+}
+
+bool Menu::leftOptions() {
+    if (!optLeft_) return false;
+    overGame_ = optLeft_ = false;
+    screen_ = optFrom_;
+    look().cut();
+    return true;
+}
+
 void Menu::slotsChanged() {
     slotSum_.clear();
     if (slots_)
@@ -600,7 +617,8 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         else if (ok && optSel_ == 4) music_ = !music_; // (at once, no question)
         else if (ok && optSel_ == 5) sounds_ = !sounds_;
         else if ((ok || dx) && optSel_ == 6) light_ = !light_;
-        if (back) open(TITLE);
+        if (back && overGame_) optLeft_ = true;
+        else if (back) open(TITLE);
         break;
     case SLOTS: {
         if (noteT_ > 0.f) { if (ok || back || dx || dy) noteT_ = 0.f; break; }

@@ -69,6 +69,10 @@ public:
     // Shows a screen; `message` (e.g. "GAME OVER") shows a moment over it, with `sub` under it.
     void open(Screen s, const std::string& message = "", const std::string& sub = "", bool bad = false);
     Screen screen() const { return screen_; }
+    // OPTIONS over a game paused (the pause menu's): its pages as on the title's; BACK from the first one leaves it, told once
+    // by leftOptions(), the menu then on the screen it was on.
+    void openOptions();
+    bool leftOptions();
     // The debrief at the end of a run, the Voyage's or free play's (debrief.cpp): a word (NEW BEST, GAME OVER), the score,
     // large, a Voyage run's path, a planet to a level, what is new on it played once (the levels beaten for the first time),
     // a quiet line (the lines, the difficulty, the best) and the choices. A key
@@ -366,6 +370,8 @@ private:
     int dropFrame_ = -1, dropBlocks_ = -1;
     bool light_ = false; // (its ground nearly white, its words dark)
     int optSel_ = 0, optYes_ = 0;
+    bool overGame_ = false, optLeft_ = false; // (opened from a game's pause; BACK pressed there)
+    Screen optFrom_ = TITLE;
     // the save slots (left / right): OK on the one in use erases it (it asks first: YES / NO, NO focused), on another puts
     // it in use; Esc leaves
     const SaveSlots* slots_ = nullptr;

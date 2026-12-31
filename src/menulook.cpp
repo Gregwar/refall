@@ -62,6 +62,7 @@ void MenuLook::fill(int w, int h) {
     const Menu::Screen was = placeOf(v.screen);
     v.screen = m.screen_;
     if (placeOf(v.screen) != was || v.first) v.from = v.first ? placeOf(v.screen) : was;
+    if (cut_) { v.from = placeOf(v.screen); cam_.set = cut_ = false; } // (at its place at once)
     v.intro = m.introT_ < 0.f ? 99.f : m.introT_;
     v.enter = m.enterT_;
     v.pad = m.input_ && m.input_->active() == Input::Gamepad;
@@ -423,7 +424,7 @@ void MenuLook::draw() {
     if (VW != wasW_ || VH != wasH_) cam_.set = false; // (the window resized or turned: the camera is at its new place at once)
     wasW_ = VW;
     wasH_ = VH;
-    cam_.go(rest(s), s == Menu::CAMPAIGN || v.from == Menu::CAMPAIGN ? 1.35f : 1.15f, v.dt);
+    cam_.go(rest(s), s == Menu::CAMPAIGN || v.from == Menu::CAMPAIGN ? 0.8f : 0.65f, v.dt);
     p.rrect(-10.f, -10.f, across() + 20.f, VH * U + 20.f, 0.f, GROUND, 1.f);
     for (int i = 0, some = 2; i < std::max(n(), (int)v.worlds.size()) && some > 0; i++) // (the planets' faces made ahead of the Voyage and of free play's worlds, two a frame)
         if (faces_.empty() || faces_[(size_t)i % faces_.size()] < 0) { face(i); some--; }
@@ -592,7 +593,7 @@ void MenuLook::slots(float a) {
             const float mid = ay - 0.35f * size;
             if (!asks) { if (!s.empty) button(xx, mid, "ERASE", false, Menu::T_ERASE, size, 40); continue; }
             const float lx = xx + text(REG, "ERASE IT?", xx, ay, size, WHITE, -1, 0.06f) + 34;
-            button(lx + button(lx, mid, "YES", false, Menu::T_YES, size, 34) + 24, mid, "NO", false, Menu::T_NO, size, 34);
+            button(lx + button(lx, mid, "YES", v.yes, Menu::T_YES, size, 34) + 24, mid, "NO", !v.yes, Menu::T_NO, size, 34);
             continue;
         }
         const auto word = [&](const char* t, float lx, bool sel, Menu::What what) {

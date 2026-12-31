@@ -546,7 +546,7 @@ private:
             const double turns = std::max(1.0, std::ceil((std::chrono::steady_clock::now() - last) / period));
             last += std::chrono::duration_cast<std::chrono::steady_clock::duration>(period * turns);
             std::this_thread::sleep_until(last);
-            framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate(), inPlay());
+            framePace_.shown(R_.label().c_str(), menuUp() ? -1.0 : songTime_, audio_.takeLate(), inPlay());
             return;
         }
 #endif
@@ -582,7 +582,7 @@ private:
         // through PRIME offload), and every key press waits behind them. REFALL_FRAME_QUEUE=1 lets it queue.
         static const bool queue = std::getenv("REFALL_FRAME_QUEUE") != nullptr;
         if (!queue) framePace_.wait();
-        framePace_.shown(R_.label().c_str(), mode_ == MODE_MENU ? -1.0 : songTime_, audio_.takeLate(), inPlay());
+        framePace_.shown(R_.label().c_str(), menuUp() ? -1.0 : songTime_, audio_.takeLate(), inPlay());
 #endif
     }
 #ifndef REFALL_WEB
@@ -631,12 +631,13 @@ private:
     int quadPoints_ = 0;
     bool quadB2B_ = false;
     bool paused_ = false, wantSkip_ = false, pauseControls_ = false; // (the pause menu's controls page)
+    bool pauseOptions_ = false; // (the menu's OPTIONS, opened from the pause)
+    gfx::Settings optionsGfx_;  // the graphics as it opened
+    bool refit_ = false;        // they changed: the world's buffers made again
+    bool menuUp() const { return mode_ == MODE_MENU || pauseOptions_; } // (the menu has the screen)
     std::atomic<bool> quit_{false}; // (also set by --stream's input thread)
-    enum { PAUSE_CONTINUE, PAUSE_RETRY, PAUSE_CONTROLS, PAUSE_QUIT, PAUSE_ITEMS }; // (quit: to the menu)
+    enum { PAUSE_CONTINUE, PAUSE_RETRY, PAUSE_OPTIONS, PAUSE_CONTROLS, PAUSE_QUIT, PAUSE_ITEMS }; // (quit: to the menu)
     int pauseSel_ = PAUSE_CONTINUE;
-    int ctrlSel_ = 2;  // the controls page's: 0 remap the gamepad, 1 its default back, 2 back
-    std::string ctrlNote_; // what the controls page just did ("GAMEPAD REMAPPED"), for a few seconds
-    float ctrlNoteT_ = 0;
     double songTime_ = 0, simSongTime_ = 0;
     float fall_ = 1.f;  // the fall's own speed, rows a second (no slow-down counted): what the soft drop may go by (HANDLING)
     int fallSteps_ = 0; // gravity steps taken this frame (the REFALL_DEBUG_FALL log)
@@ -1766,8 +1767,8 @@ std::vector<HudText> App::buildHud(float dt) {
         hud.push_back({d, -28 * s, 70.f * s, 1.5f * s, std::min(1.f, input_.deviceChangedTimer()), true, false, HUD_HINT});
     }
 
-    // Test hook: REFALL_TEST_PAUSE=0..3 shows the pause menu (that choice lit) without pausing, e.g. in a review shot;
-    // 4 its controls page.
+    // Test hook: REFALL_TEST_PAUSE=0..4 shows the pause menu (that choice lit) without pausing, e.g. in a review shot;
+    // 5 its controls page.
     const float mid = 0.5f * layout::areaH((float)h);
     static const int testPause = std::getenv("REFALL_TEST_PAUSE") ? std::atoi(std::getenv("REFALL_TEST_PAUSE")) : -1;
     if (testPause >= 0) {
@@ -1776,17 +1777,7 @@ std::vector<HudText> App::buildHud(float dt) {
     }
     const float z = std::max(s, 0.72f * layout::touchPx); // (the pause menu's size: larger on a phone, to be read and touched)
     pauseRows_.clear();
-    if ((paused_ || testPause >= 0) && pauseControls_ && input_.remapping()) {
-        // the gamepad remapped: the control asked for
-        const int st = input_.remapStep();
-        hud.push_back({"PRESS", w * 0.5f, mid - 110 * s, 1.8f * s, 0.75f, false, true, HUD_DIALOG});
-        hud.push_back({Input::remapName(st), w * 0.5f, mid - 40 * s, 5.f * s, 0.95f, true, true, HUD_DIALOG});
-        hud.push_back({Input::remapUse(st), w * 0.5f, mid + 20 * s, 2.f * s, 0.8f, false, true, HUD_DIALOG});
-        hud.push_back({std::to_string(st + 1) + " / " + std::to_string(Input::REMAP_COUNT), w * 0.5f, mid + 70 * s, 1.8f * s, 0.6f,
-                       false, true, HUD_DIALOG});
-        hud.push_back({input_.gamepadConnected() ? "SPACE SKIPS   ESC CANCELS" : "CONNECT A GAMEPAD   ESC CANCELS", w * 0.5f,
-                       mid + 120 * s, 1.6f * s, 0.5f, false, true, HUD_DIALOG});
-    } else if ((paused_ || testPause >= 0) && pauseControls_) {
+    if ((paused_ || testPause >= 0) && pauseControls_) {
         // the controls, one per line: the action, then its keys (or buttons)
         std::vector<std::pair<const char*, const char*>> lines;
         const bool touch = layout::touchPx > 0.f;
@@ -1806,23 +1797,18 @@ std::vector<HudText> App::buildHud(float dt) {
         for (size_t i = 0; i < lines.size(); i++)
             hud.push_back({std::string(lines[i].first) + "   " + lines[i].second, w * 0.5f, top + i * lineH, 1.8f * z, 0.8f,
                            false, true, HUD_DIALOG});
-        // then its choices: the gamepad remapped button by button, or its default back, and BACK (lit in the accent)
-        const char* items[3] = {"REMAP GAMEPAD", "RESTORE MAPPING", "BACK"};
-        const float y0 = top + (lines.size() - 1) * lineH + 60 * s;
-        if (touch) {
-            const float yb = top + (lines.size() - 1) * lineH + 56 * z;
-            hud.push_back({"BACK", w * 0.5f, yb, 2.4f * z, 0.95f, true, true, HUD_DIALOG});
-            pauseRows_ = {{w * 0.5f, yb + 12 * z}};
-        } else for (int i = 0; i < 3; i++)
-            hud.push_back({items[i], w * 0.5f, y0 + 40.f * i * s, 2.f * s, ctrlSel_ == i ? 1.f : 0.6f, ctrlSel_ == i, true, HUD_DIALOG});
-        if (ctrlNoteT_ > 0)
-            hud.push_back({ctrlNote_, w * 0.5f, y0 + 140 * s, 1.6f * s, 0.8f * std::min(1.f, ctrlNoteT_), false, true, HUD_DIALOG});
+        // (OPTIONS > GAMEPAD remaps it)
+        const float yb = top + (lines.size() - 1) * lineH + (touch ? 56 * z : 60 * s);
+        hud.push_back({"BACK", w * 0.5f, yb, 2.4f * z, 1.f, true, true, HUD_DIALOG});
+        if (touch) pauseRows_ = {{w * 0.5f, yb + 12 * z}};
     } else if (paused_ || testPause >= 0) {
-        hud.push_back({"PAUSED", w * 0.5f, mid - 82 * z, 5.f * z, 0.95f, true, true, HUD_DIALOG});
+        const float step = std::max(44.f * z, 46.f * layout::touchPx);
+        const float at = std::min(mid, layout::areaH((float)h) - 44.f * z - (PAUSE_ITEMS - 1) * step); // (higher on a phone held flat: its last row clear of the edge)
+        hud.push_back({"PAUSED", w * 0.5f, at - 82 * z, 5.f * z, 0.95f, true, true, HUD_DIALOG});
         // the menu: the choice lit in the accent, the others dimmed
-        const char* items[PAUSE_ITEMS] = {"CONTINUE", "RETRY", "CONTROLS", menuEnabled_ ? "MENU" : "QUIT"};
+        const char* items[PAUSE_ITEMS] = {"CONTINUE", "RETRY", "OPTIONS", "CONTROLS", menuEnabled_ ? "MENU" : "QUIT"};
         for (int i = 0; i < PAUSE_ITEMS; i++) {
-            const float y = mid - 2.f * z + i * std::max(44.f * z, 46.f * layout::touchPx);
+            const float y = at - 2.f * z + i * step;
             hud.push_back({items[i], w * 0.5f, y, 2.4f * z, pauseSel_ == i ? 1.f : 0.6f, pauseSel_ == i, true, HUD_DIALOG});
             pauseRows_.push_back({w * 0.5f, y + 12.f * z});
         }
@@ -2224,14 +2210,13 @@ bool App::frame() {
         // Test hook: REFALL_TEST_LCD=N plays with that pause after a line, ms (clips and shots don't read the kept options).
         static const int testLcd = std::getenv("REFALL_TEST_LCD") ? std::atoi(std::getenv("REFALL_TEST_LCD")) : -1;
         game_.setClearDelay(testLcd >= 0 ? testLcd : menu_.handling().lcd);
-        input_.setFall(mode_ == MODE_MENU ? Menu::TRY_FALL : fall_);
+        input_.setFall(menuUp() ? Menu::TRY_FALL : fall_);
         if (!shotMode && (win_ || opt_.stream)) input_.update(dt); // offline renders ignore the keyboard and gamepads: they must be reproducible
 #ifdef REFALL_WEB
         touchFrame();
 #endif
-        const bool still = win_ && !shotMode && !testPlay() && !viewer_ && mode_ != MODE_MENU && paused_ &&
-                           !input_.changed() && cursorIdle_ > 0 && !g_refresh &&
-                           !input_.remapping() && ctrlNoteT_ <= 0; // (a remap's steps come without any action changing)
+        const bool still = win_ && !shotMode && !testPlay() && !viewer_ && !menuUp() && paused_ &&
+                           !input_.changed() && cursorIdle_ > 0 && !g_refresh;
         g_refresh = false;
 #ifdef REFALL_WEB
         { // (a canvas resized is wiped: the page turned, its bars gone, the resolution adapted: drawn again)
@@ -2304,13 +2289,13 @@ bool App::frame() {
 #ifdef REFALL_WEB
         web::persist(runTime_);
         // (each world its own resolution; the 3D ones' scenes alone, the pieces and the HUD kept sharp)
-        web::adaptResolution(mode_ == MODE_MENU ? -1 : R_.world(), mode_ != MODE_MENU && R_.scalableScene(),
-                             mode_ != MODE_MENU && R_.splittableScene(), songSerial_);
+        web::adaptResolution(menuUp() ? -1 : R_.world(), !menuUp() && R_.scalableScene(),
+                             !menuUp() && R_.splittableScene(), songSerial_);
         layout::renderShare = web::pageShare();
         R_.setSceneScale(web::sceneScale());
         R_.setSceneSplit(web::sceneSplit());
 #else
-        if (mode_ != MODE_MENU && paced()) {
+        if (!menuUp() && paced()) {
             static const bool held = std::getenv("REFALL_WORLD_SCALE") || std::getenv("REFALL_SHARE");
             if (!held && gfx::resolution() <= 0.f && R_.world() >= 0) {
                 worldPace_.update(runTime_, worlds::entry(R_.world()).name, R_.changing() || R_.twice() || pendingWorld_.index >= 0, framePace_);
@@ -2323,11 +2308,11 @@ bool App::frame() {
         scenesplit::setTimers(!std::getenv("REFALL_GPU_PROFILE") && !std::getenv("REFALL_GPUTIME"), nullptr);
 #endif
 
-        // ---- The menus.
-        if (mode_ == MODE_MENU) {
+        // ---- The menus (its OPTIONS over a game paused too).
+        if (menuUp()) {
             if (input_.pressed(A_FULLSCREEN) && !menu_.editing()) toggleFullscreen();
             // --cheat-skip: S on a level clears it and the others of its four as a run would (then the debrief), with no score
-            if (opt_.cheatSkip && input_.pressed(A_CHEAT_SKIP) && menu_.screen() == Menu::CAMPAIGN && !menu_.editing()) {
+            if (opt_.cheatSkip && !pauseOptions_ && input_.pressed(A_CHEAT_SKIP) && menu_.screen() == Menu::CAMPAIGN && !menu_.editing()) {
                 const int zone = campaign_.zoneOf(std::min(menu_.level(), campaign_.levels() - 1)), diff = menu_.place().voyageDiff;
                 run_ = Run{};
                 const int first = campaign_.levelAt(zone);
@@ -2373,6 +2358,10 @@ bool App::frame() {
                 quit_ = true;
 #endif
             } else if (plays) beginSession(c);
+            if (menu_.leftOptions()) {
+                pauseOptions_ = false; // (back to the pause)
+                if (!(menu_.graphics() == optionsGfx_)) refit_ = true;
+            }
             return true;
         }
 
@@ -2533,22 +2522,11 @@ bool App::frame() {
         // ---- Global controls.
         // Until the first song is ready the game waits, paused (no play without music).
         const bool waiting = !track_;
-        // Pause: a menu (continue / retry / controls / quit), with the arrows or the gamepad; Esc / Start / B resume (back
-        // from the controls page), Q quits at once.
+        // Pause: a menu (continue / retry / options / controls / quit), with the arrows or the gamepad; Esc / Start / B resume
+        // (back from the controls page), Q quits at once.
         bool quitNow = false, retryNow = false;
-        ctrlNoteT_ = std::max(0.f, ctrlNoteT_ - dt);
         if (paused_ && pauseControls_) {
-            if (input_.remapDone()) { ctrlNote_ = "GAMEPAD REMAPPED"; ctrlNoteT_ = 4.f; }
-            if (!remapKeys()) { // (a remap takes the keys)
-                if (input_.pressed(A_UI_UP)) ctrlSel_ = (ctrlSel_ + 2) % 3;
-                if (input_.pressed(A_UI_DOWN)) ctrlSel_ = (ctrlSel_ + 1) % 3;
-                if (input_.pressed(A_PAUSE) || input_.pressed(A_UI_BACK)) pauseControls_ = false;
-                else if (input_.pressed(A_UI_OK)) {
-                    if (ctrlSel_ == 0) input_.startRemap();
-                    else if (ctrlSel_ == 1) { input_.resetMapping(); ctrlNote_ = "MAPPING RESTORED"; ctrlNoteT_ = 4.f; }
-                    else pauseControls_ = false;
-                }
-            }
+            if (input_.pressed(A_PAUSE) || input_.pressed(A_UI_BACK) || input_.pressed(A_UI_OK)) pauseControls_ = false;
         } else if (paused_) {
             if (input_.pressed(A_UI_UP)) pauseSel_ = (pauseSel_ + PAUSE_ITEMS - 1) % PAUSE_ITEMS;
             if (input_.pressed(A_UI_DOWN)) pauseSel_ = (pauseSel_ + 1) % PAUSE_ITEMS;
@@ -2557,7 +2535,8 @@ bool App::frame() {
             } else if (input_.pressed(A_UI_OK)) {
                 if (pauseSel_ == PAUSE_CONTINUE) paused_ = false;
                 else if (pauseSel_ == PAUSE_RETRY) retryNow = true;
-                else if (pauseSel_ == PAUSE_CONTROLS) { pauseControls_ = true; ctrlSel_ = 2; ctrlNoteT_ = 0; }
+                else if (pauseSel_ == PAUSE_OPTIONS) { pauseOptions_ = true; optionsGfx_ = menu_.graphics(); menu_.openOptions(); }
+                else if (pauseSel_ == PAUSE_CONTROLS) pauseControls_ = true;
                 else quitNow = true;
             }
             if (input_.pressed(A_QUIT)) quitNow = true;
@@ -2565,7 +2544,7 @@ bool App::frame() {
         } else if (input_.pressed(A_PAUSE) && !game_.over() && !(freeRun_.won && mode_ == MODE_FREE) && !waiting) {
             paused_ = true;
             pauseSel_ = PAUSE_CONTINUE;
-            pauseControls_ = false;
+            pauseControls_ = pauseOptions_ = false;
             audio_.setPaused(true);
         }
         if (retryNow) {
@@ -2922,7 +2901,8 @@ bool App::frame() {
         fbSize(fbw, fbh);
         static int lastW = 0, lastH = 0;
         static float lastArea = 1.f;
-        if ((fbw != lastW || fbh != lastH || layout::area != lastArea) && fbw > 0 && fbh > 0) {
+        if ((fbw != lastW || fbh != lastH || layout::area != lastArea || refit_) && fbw > 0 && fbh > 0) {
+            refit_ = false;
             R_.resize(fbw, fbh);
             word_.room(fbw, fbh);
             lastArea = layout::area;
@@ -3325,8 +3305,8 @@ void App::touchFrame() {
     const Menu::Screen sc = menu_.screen();
     const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::EXPERIENCE || sc == Menu::HANDLING;
     const bool quiet = waiting || game_.over() || ending_ != END_NONE || pendingWorld_.index >= 0 || (break_ != BREAK_OFF && !(break_ == BREAK_IN && breakT_ > IN_SHOW));
-    web::setTouchMode(mode_ == MODE_MENU ? menu_.trying() ? M::TOUCH_PLAY : (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : break_ == BREAK_OUT && word_.on() ? M::TOUCH_WORD : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
-                      mode_ != MODE_MENU && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1);
+    web::setTouchMode(menuUp() ? menu_.trying() ? M::TOUCH_PLAY : (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : break_ == BREAK_OUT && word_.on() ? M::TOUCH_WORD : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
+                      !menuUp() && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1);
     if (px <= 0.f) return;
     Pointer& p = web::pointer();
     float x = 0, y = 0;
@@ -3334,7 +3314,7 @@ void App::touchFrame() {
     const float drag = p.drag();
     const int pinch = p.pinched();
     const bool slow = web::slowPressed();
-    if (mode_ == MODE_MENU) {
+    if (menuUp()) {
         if (input_.remapping()) { if (tap) input_.press(A_PAUSE); return; } // (cancels it)
         Action a = tap ? menu_.tap(x, y) : A_COUNT;
         if (a == A_COUNT) a = menu_.pinch(pinch);
@@ -3344,7 +3324,7 @@ void App::touchFrame() {
         if (!tap) return;
         for (size_t i = 0; i < pauseRows_.size(); i++)
             if (std::fabs(x - pauseRows_[i].x) < 120.f * px && std::fabs(y - pauseRows_[i].y) <= 22.f * px) {
-                (pauseControls_ ? ctrlSel_ : pauseSel_) = pauseControls_ ? 2 : (int)i; // (the controls': BACK alone)
+                if (!pauseControls_) pauseSel_ = (int)i; // (the controls': BACK alone)
                 input_.press(A_UI_OK);
                 break;
             }
@@ -3464,7 +3444,7 @@ void App::beginSession(const Menu::Choice& c) {
     slowWas_ = muffleWas_ = false;
     audio_.setMuffled(false, 0.3f);
     audio_.setSongGain(1.f, 0.3f);
-    paused_ = wantSkip_ = songHeld_ = false;
+    paused_ = wantSkip_ = songHeld_ = pauseOptions_ = false;
     audio_.setPaused(false);
     overTime_ = 0;
     levelToast_ = slowToast_ = quadToast_ = skipToast_ = seekToast_ = failedToast_ = 0;
