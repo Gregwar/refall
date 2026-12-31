@@ -1664,10 +1664,8 @@ void GiantTreeWorld::render(const Frame& f, GLuint fbo) {
         glUseProgram(progVeil_);
         set4f(progVeil_, "uView", viewC_.x, viewC_.y, viewH_.x, viewH_.y);
         set3f(progVeil_, "uVeil", lerp(pal_.veil, bridge_.color, bridge));
-        set3f(progVeil_, "uRail", lerp(pal_.glow * 0.5f, bridge_.ink * 0.4f, bridge));
-        set1f(progVeil_, "uWellA", pal_.night > 0.5f ? 0.86f : 0.8f);
+        set1f(progVeil_, "uWellA", 0.94f);
         set1f(progVeil_, "uColK", world);
-        set1f(progVeil_, "uRailA", 0.5f);
         set1f(progVeil_, "uPx", pxPerUnit_);
         // the columns as the well, apart from it: HOLD alone (the score's column stands on the world), NEXT and the
         // bonus gauge
