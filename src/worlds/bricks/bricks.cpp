@@ -352,7 +352,7 @@ BricksWorld::~BricksWorld() {
 // Song, level
 // =====================================================================================================
 
-vec3 BricksWorld::pieceColor(int t) const { return lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]); }
+vec3 BricksWorld::pieceColor(int t, float k) const { return blockColor(lin(VARIANTS[variant_].piece[std::clamp(t, 0, 6)]), t, k); }
 
 vec3 BricksWorld::backdrop() const {
     const VariantDef& V = VARIANTS[variant_];
@@ -486,6 +486,8 @@ BricksWorld::Model& BricksWorld::newModel(int side, float readyAt) {
     const size_t n = d.bricks.size();
     m.state.assign(n, 0);
     m.snap.assign(n, 1.f);
+    m.dropK.assign(n, 0.f);
+    m.dropType.assign(n, 0);
     m.readyAt = readyAt;
     m.appear = 0.f;
     m.pos = tableCenter(side) + vec3(0.f, TT_H, 0.f);
@@ -766,6 +768,8 @@ void BricksWorld::updateFlights(float dt, float wdt) {
             if (Model* m = model(f.model)) {
                 m->state[f.brick] = 2;
                 m->snap[f.brick] = 0.f;
+                m->dropK[f.brick] = f.drop;
+                m->dropType[f.brick] = (signed char)f.type;
                 m->placed++;
             }
         }
@@ -888,7 +892,8 @@ void BricksWorld::onEvent(const GameEvent& ev, const Game& game) {
                 f.side = side;
                 f.p0 = p;
                 f.size0 = vec3((float)len - 0.02f, 0.98f, 0.98f);
-                f.col0 = pieceColor(r.type);
+                f.type = r.type;
+                f.drop = dropAt(r.x0, y);
                 f.len = (float)len;
                 f.slideDur = 0.3f;
                 const float shift = side ? (5.75f - edgeR) : (edgeL + 5.75f);
@@ -958,7 +963,8 @@ void BricksWorld::onEvent(const GameEvent& ev, const Game& game) {
             d.v = vec3(rng_.range(-1.6f, 1.6f), rng_.range(1.0f, 3.5f), rng_.range(2.0f, 4.5f));
             d.axis = normalize(vec3(rng_.range(-1.f, 1.f), rng_.range(-1.f, 1.f), rng_.range(-1.f, 1.f)));
             d.size = vec3(0.98f, 0.98f, 0.98f);
-            d.col = pieceColor(c.type);
+            d.type = c.type;
+            d.drop = dropAt(c.x, c.y);
             d.ang = 0.f;
             d.w = rng_.range(2.f, 5.f);
             d.t = 0.f;
@@ -1042,10 +1048,12 @@ void BricksWorld::buildBoard(const Game& g) {
             const vec3 p = layout::cellPos((float)x, y - off);
             const float z = press_[y][x];
             const int m = maskOf(x, y, sameAt);
-            const vec3 col = layout::over(pieceColor(c.type), p.y);
-            pushBox(vec3(p.x, p.y, -0.5f + z), vec3(1.f, 1.f, 1.f), col, id, m, 0.f, 1.f, 0.f, bev);
+            float k = dropAt(x, y);
+            const float turn = dropturn::of(dropBlocks_, c.type, k);
+            const vec3 col = layout::over(pieceColor(c.type, k), p.y);
+            pushBox(vec3(p.x, p.y, -0.5f + z), vec3(1.f, 1.f, 1.f), col, id, m, 0.f, 1.f, 0.f, bev, 0.f, turn);
             const bool open = y == 0 || g.cell(x, y - 1).type < 0 || std::fabs(g.rowOffset(y - 1) - off) > 0.05f;
-            if (open) pushStud(vec3(p.x, p.y + 0.5f, -0.5f + z), 0.3f, 0.17f, col, id, 1.f);
+            if (open) pushStud(vec3(p.x, p.y + 0.5f, -0.5f + z), 0.3f, 0.17f, col, id, 1.f, 0.f, turn);
         }
     glBindTexture(GL_TEXTURE_2D, occTex_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -1064,12 +1072,14 @@ void BricksWorld::buildBoard(const Game& g) {
             return false;
         };
         const float dx = g.pieceVisualX() - pc.x, dy = g.pieceVisualY() - pc.y;
-        const vec3 col = pieceColor(pc.type);
+        float k = dropLoose();
+        const float turn = dropturn::of(dropBlocks_, pc.type, k);
+        const vec3 col = pieceColor(pc.type, k);
         for (auto& c : cells) {
             if (c[1] < 0) continue;
             const vec3 w = layout::cellPos(c[0] + dx, c[1] + dy);
-            pushBox(vec3(w.x, w.y, -0.5f + HOLD_Z), vec3(1.f, 1.f, 1.f), col, id, maskOf(c[0], c[1], inPiece), 0.f, 1.f, 0.f, bev);
-            if (!inPiece(0, 0, c[0], c[1] - 1)) pushStud(vec3(w.x, w.y + 0.5f, -0.5f + HOLD_Z), 0.3f, 0.17f, col, id, 1.f);
+            pushBox(vec3(w.x, w.y, -0.5f + HOLD_Z), vec3(1.f, 1.f, 1.f), col, id, maskOf(c[0], c[1], inPiece), 0.f, 1.f, 0.f, bev, 0.f, turn);
+            if (!inPiece(0, 0, c[0], c[1] - 1)) pushStud(vec3(w.x, w.y + 0.5f, -0.5f + HOLD_Z), 0.3f, 0.17f, col, id, 1.f, 0.f, turn);
         }
         // The ghost: the piece's bricks drawn in fine lines where it will land, as a wireframe in depth: its outer contour
         // at the bricks' front and back faces, joined at each corner, and the studs on its top ringed in.
@@ -1173,7 +1183,7 @@ void BricksWorld::buildBoard(const Game& g) {
                 if (c[0] == x && c[1] == y) return true;
             return false;
         };
-        const vec3 col = mixDisplay(pieceColor(type), backdrop(), dim);
+        const vec3 col = mixDisplay(pieceColor(type, dropLoose()), backdrop(), dim);
         for (auto& c : cells) {
             const float px = center.x + (c[0] - (minx + maxx) * 0.5f) * sc, py = center.y - (c[1] - (miny + maxy) * 0.5f) * sc;
             pushBox(vec3(px, py, -0.3f * sc), vec3(sc, sc, 0.6f * sc), col, id, maskOf(c[0], c[1], inPiece), 0.f, 0.f, 0.f,
@@ -1231,16 +1241,17 @@ void BricksWorld::buildModels() {
             Quat q;
             const vec3 c = brickWorld(m, (int)i, &q, true);
             const vec3 size = brickSizeWorld(m.def, (int)i);
-            const vec3 col = brickColor(m.def, (int)i);
+            const vec3 col = blockColor(brickColor(m.def, (int)i), m.dropType[i], m.dropK[i]); // (one cleared in a drop keeps its color)
             pushBox(c, size, col, q, 0, b.slope ? 1.f : 0.f, 0.f, 0.f, 0.045f, m.fog, m.glow);
             if (!b.slope) studsOf(c, q, b.len, b.wid, size.y, col, m.fog, m.glow);
         }
     }
     // bricks in flight: out of the row, then an arc to the model, reshaping and repainting on the way
-    for (const Flight& f : flights_) {
+    for (Flight& f : flights_) {
         Model* m = model(f.model);
+        f.drop = thrownAt(f.drop);
         if (!m || (bare_ && f.phase == 0)) continue; // (a break: no run still sliding out of the well)
-        vec3 pos, size = f.size0, col = f.col0;
+        vec3 pos, size = f.size0, col = pieceColor(f.type, f.drop);
         Quat q;
         float slope = 0.f;
         int len = (int)f.len, wid = 1;
@@ -1267,7 +1278,7 @@ void BricksWorld::buildModels() {
             pos = bezier(f.arcFrom, c1, c2, end1, e);
             const float k = smoothstepf(0.1f, 0.85f, u);
             size = lerp(f.size0, brickSizeWorld(m->def, f.brick), k);
-            col = mixDisplay(f.col0, brickColor(m->def, f.brick), smoothstepf(0.3f, 0.75f, u));
+            col = mixDisplay(col, blockColor(brickColor(m->def, f.brick), f.type, f.drop), smoothstepf(0.3f, 0.75f, u));
             slope = b.slope ? smoothstepf(0.5f, 0.95f, u) : 0.f;
             const Q target{qt.x, qt.y, qt.z, qt.w};
             Q qq = qMul(qSlerp(Q{}, target, e), qAxis(f.axis, f.spin * (1.f - e) * e * 4.f));
@@ -1300,12 +1311,14 @@ void BricksWorld::buildModels() {
                 }
         }
     }
-    for (const Debris& d : debris_) {
+    for (Debris& d : debris_) {
+        d.drop = thrownAt(d.drop);
+        const vec3 col = pieceColor(d.type, d.drop);
         if (bare_) break;
         const Q qq = qAxis(d.axis, d.ang);
         const Quat q{qq.x, qq.y, qq.z, qq.w};
-        pushBox(d.p, d.size, d.col, q, 0, 0.f, d.delay > 0.f ? 1.f : 0.f, 0.f, 0.075f);
-        pushStud(d.p + qRot(qq, vec3(0.f, 0.49f, 0.f)), 0.3f, 0.17f, d.col, q, 0.f);
+        pushBox(d.p, d.size, col, q, 0, 0.f, d.delay > 0.f ? 1.f : 0.f, 0.f, 0.075f);
+        pushStud(d.p + qRot(qq, vec3(0.f, 0.49f, 0.f)), 0.3f, 0.17f, col, q, 0.f);
     }
 }
 
@@ -1628,6 +1641,7 @@ void BricksWorld::render(const Frame& f, GLuint fbo) {
     glUseProgram(progBrick_);
     common(progBrick_);
     setMat(progBrick_, "uLightVP", lightVp_);
+    dropturn::from(progBrick_, dropBlocks_, [&](int i, float k) { return pieceColor(i, k); });
     set1i(progBrick_, "uShadow", 1);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, occTex_);
