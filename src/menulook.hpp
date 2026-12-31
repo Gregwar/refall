@@ -177,7 +177,7 @@ private:
     } cam_;
     float wasW_ = 0, wasH_ = 0; // (the frame last drawn)
     // (the options' pages are one place, as the camera goes)
-    static Menu::Screen placeOf(Menu::Screen s) { return s == Menu::GAMEPAD || s == Menu::GRAPHICS || s == Menu::HANDLING ? Menu::OPTIONS : s; }
+    static Menu::Screen placeOf(Menu::Screen s) { return s == Menu::GAMEPAD || s == Menu::GRAPHICS || s == Menu::EXPERIENCE || s == Menu::HANDLING ? Menu::OPTIONS : s; }
     float there(Menu::Screen s) const; // how far the camera is at a place
     float near_(Menu::Screen s) const; // how much its words show on the way (the ones left first, then the ones reached)
     Pose rest(Menu::Screen s) const;   // where the logo's planet is on a screen

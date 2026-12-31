@@ -1,5 +1,5 @@
 #pragma once
-// The drop told by the blocks (OPTIONS > GRAPHICS > DROP BLOCKS): while it lasts the whole stack, the falling piece, its
+// The drop told by the blocks (OPTIONS > EXPERIENCE > DROP BLOCKS): while it lasts the whole stack, the falling piece, its
 // ghost, HOLD and NEXT are one thing, a single vivid tint of the world's, or one gradient between two colors running through
 // all of them; what is there is no longer a pile of seven colors, at any moment of it. The pieces are told apart by steps of
 // lightness (two that touch have not the same one) and by their own outlines.

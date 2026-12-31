@@ -1,5 +1,5 @@
 #pragma once
-// The drop told by the blocks, drawn by the world itself (OPTIONS > GRAPHICS > DROP BLOCKS): for as long as the drop lasts its
+// The drop told by the blocks, drawn by the world itself (OPTIONS > EXPERIENCE > DROP BLOCKS): for as long as the drop lasts its
 // seven pieces have seven other colors, chosen by hand for each of its variants (dropcolors.inc), and whatever it makes of a
 // piece's color (its matter, its cracks, its light, its glow, its reflections, its ghost, what a cleared row throws) follows by
 // itself: World::DropBlocks, read where the world reads its own palette. No pass over the picture, nothing to pay for.

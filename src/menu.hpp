@@ -49,7 +49,7 @@ public:
     // chosen then shows as CAMPAIGN. SLOTS: the save slots (saveslots.hpp), one to use or erase.
     // HANDLING: how the held keys repeat (handling.hpp), with a small well to try it in (menuhandling.cpp).
     // WORLDS: those free play picks from, switched on and off (menufree.cpp).
-    enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS, WORLDS, HANDLING };
+    enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS, WORLDS, HANDLING, EXPERIENCE };
     struct Choice {
         // SLOT_USE, SLOT_ERASE: the save slots' (`slot` the one: put in use, forgotten); PAD_REMAP, PAD_DEFAULT: the gamepad's (a remap started, its own mapping back); the menu stays
         enum Kind { NONE, QUIT, PLAY_FREE, PLAY_CAMPAIGN, SLOT_USE, SLOT_ERASE, PAD_REMAP, PAD_DEFAULT } kind = NONE;
@@ -131,9 +131,9 @@ public:
         int music = -1, sounds = -1; // the menu's music, its small sounds: 1 on, 0 off (-1: not said)
         gfx::Settings graphics; // OPTIONS > GRAPHICS (all AUTO when not said)
         Handling handling;      // OPTIONS > HANDLING
-        int shake = -1;         // OPTIONS > WELL SHAKE (WellShake::Level; -1: not said)
-        int beatShake = -1;     // OPTIONS > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
-        int dropFrame = -1, dropBlocks = -1; // OPTIONS > GRAPHICS > DROP FRAME, DROP BLOCKS: 0 off, 1 on (-1: never chosen: the frame off, the blocks on)
+        int shake = -1;         // OPTIONS > EXPERIENCE > WELL SHAKE (WellShake::Level; -1: not said)
+        int beatShake = -1;     // OPTIONS > EXPERIENCE > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
+        int dropFrame = -1, dropBlocks = -1; // OPTIONS > EXPERIENCE > DROP INDICATOR, DROP BLOCKS: 0 off, 1 on (-1: never chosen: the indicator off, the blocks on)
         int light = -1;         // OPTIONS > MENU COLORS: 0 dark, 1 light
         int freeMode = -1;
         std::string oneWorld, oneVariant, variantsOff;
@@ -160,9 +160,9 @@ public:
     std::vector<MenuSound> takeSounds() { return std::exchange(heard_, {}); }
     const gfx::Settings& graphics() const { return gfx_; } // OPTIONS > GRAPHICS
     const Handling& handling() const { return hd_; }        // OPTIONS > HANDLING
-    int wellShake() const { return shake_; }                // OPTIONS > WELL SHAKE
-    int beatShake() const { return beatShake_; }           // OPTIONS > SHAKE ON BEAT
-    // OPTIONS > GRAPHICS > DROP FRAME: rings and a thick frame round the well tell the drop (DropRings); DROP BLOCKS: so do the
+    int wellShake() const { return shake_; }                // OPTIONS > EXPERIENCE > WELL SHAKE
+    int beatShake() const { return beatShake_; }           // OPTIONS > EXPERIENCE > SHAKE ON BEAT
+    // OPTIONS > EXPERIENCE > DROP INDICATOR: a ring and a thick frame round the well tell the drop (DropRings); DROP BLOCKS: so do the
     // blocks, in the drop's colors (DropTint).
     bool dropFrame() const { return dropFrame_ > 0; }
     bool dropBlocks() const { return dropBlocks_ != 0; }
@@ -357,10 +357,9 @@ private:
     static constexpr int TITLE_ITEMS = 5;
     static constexpr int TI_VOYAGE = 0, TI_FREE = 1, TI_SLOTS = 2, TI_OPTIONS = 3, TI_QUIT = 4;
 #endif
-    // the options: 0 the gamepad's page, 1 the handling's, 2 the graphics' page, 3 how much the well shakes (left / right or OK), 4 by the drop's beats too (the same), 5 the
-    // menu's music on or off, 6 its sounds, 7 its colours, dark or light (kept
-    // with the menu's place, the same on every save slot)
-    static constexpr int OPTION_ITEMS = 8;
+    // the options: 0 the gamepad's page, 1 the handling's, 2 the graphics', 3 the experience's, 4 the menu's music on or off,
+    // 5 its sounds, 6 its colours, dark or light (kept with the menu's place, the same on every save slot)
+    static constexpr int OPTION_ITEMS = 7;
     bool music_ = true, sounds_ = true;
     int shake_ = WellShake::MEDIUM;
     int beatShake_ = WellShake::BEATS;
@@ -379,9 +378,13 @@ private:
     int padSel_ = 0;
     // the graphics' page: anti-aliasing, shadows, effects, resolution, the GPU; each AUTO or forced (left / right or
     // OK go through its values)
-    static constexpr int GFX_ITEMS = 7;
+    static constexpr int GFX_ITEMS = 5;
     gfx::Settings gfx_;
     int gfxSel_ = 0;
+    // the experience's page: how much the well shakes, by the drop's beats too, the drop's indicator, its blocks (left /
+    // right or OK go through its values)
+    static constexpr int XP_ITEMS = 4;
+    int xpSel_ = 0;
     // the handling's page: its five values (left / right, faster as it is held), then the small well played in (Esc or B
     // leaves it), then the defaults back
     enum { HD_TRY = Handling::ROWS, HD_RESET, HD_ITEMS };

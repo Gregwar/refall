@@ -95,7 +95,7 @@ struct Options {
     std::vector<std::string> paths;
     bool cheatSkip = false;  // --cheat-skip: S completes the song
     bool autoplay = false, mute = false, fullscreen = false, hidden = false, shuffle = true;
-    bool dropFrame = false, dropBlocks = true; // --drop-frame: with it, --no-drop-blocks: without them, whatever OPTIONS > GRAPHICS says
+    bool dropFrame = false, dropBlocks = true; // --drop-indicator: with it, --no-drop-blocks: without them, whatever OPTIONS > EXPERIENCE says
     bool stream = false; // --stream: played from afar (tools/stream.py)
     std::string shotPrefix;
     int shotCount = 0;
@@ -214,8 +214,8 @@ static void usage() {
         "  --cheat-skip         S completes the song, or on the Voyage's screen clears the four levels round the one chosen (testing;\n"
         "                       S is then no soft drop); Ctrl+Shift+Left/Right also seek in a Voyage's song\n"
         "  --mute               no sound\n"
-        "  --drop-frame         the ring closing in and the thick frame that tell a drop (OPTIONS > GRAPHICS > DROP FRAME)\n"
-        "  --no-drop-blocks     the blocks in their own colors through a drop (OPTIONS > GRAPHICS > DROP BLOCKS)\n"
+        "  --drop-indicator     the ring closing in and the thick frame that tell a drop (OPTIONS > EXPERIENCE > DROP INDICATOR)\n"
+        "  --no-drop-blocks     the blocks in their own colors through a drop (OPTIONS > EXPERIENCE > DROP BLOCKS)\n"
         "  --stream             played from afar (tools/stream.py runs it): no window, in real time, each frame raw RGB\n"
         "                       on the fd REFALL_STREAM_VIDEO_FD, the sound (16-bit stereo) on REFALL_STREAM_AUDIO_FD, a\n"
         "                       gamepad's state per line on stdin (\"pad BUTTONS AXES\": 15 digits, 6 numbers)\n"
@@ -252,7 +252,7 @@ static void usage() {
         "                       folder); slots 2 and 3 in slot2/ and slot3/ next to it\n"
         "  --playlists FILE     free play's remembered playlists (default: playlists.tsv in the user data folder)\n"
         "  --no-menu-music      no music on the menu's screens\n"
-        "  --menu-shot OUT.png  a screenshot of a menu (--menu-screen title|voyages|campaign|free|slots|options|handling|graphics|debrief-over|\n"
+        "  --menu-shot OUT.png  a screenshot of a menu (--menu-screen title|voyages|campaign|free|slots|options|handling|graphics|experience|debrief-over|\n"
         "                       debrief-first|debrief-new|debrief-clear|debrief-long|debrief-all|debrief-complete|\n"
         "                       debrief-free, --menu-level N, --menu-time SECONDS into the screen), then exit (testing)\n"
         "  --menu-clip OUT.mp4  a video walking through the menus (needs ffmpeg), then exit; --menu-demo shows\n"
@@ -3323,7 +3323,7 @@ void App::touchFrame() {
     const bool waiting = !track_;
     using M = web::TouchMode;
     const Menu::Screen sc = menu_.screen();
-    const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::HANDLING;
+    const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::EXPERIENCE || sc == Menu::HANDLING;
     const bool quiet = waiting || game_.over() || ending_ != END_NONE || pendingWorld_.index >= 0 || (break_ != BREAK_OFF && !(break_ == BREAK_IN && breakT_ > IN_SHOW));
     web::setTouchMode(mode_ == MODE_MENU ? menu_.trying() ? M::TOUCH_PLAY : (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : break_ == BREAK_OUT && word_.on() ? M::TOUCH_WORD : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
                       mode_ != MODE_MENU && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1);
@@ -3859,7 +3859,7 @@ int App::runMenuShot() {
     menu_.init(&campaign_, &progress_);
     const std::string& sc = opt_.menuScreen;
     menu_.open(sc == "campaign" || sc.rfind("debrief", 0) == 0 ? Menu::CAMPAIGN : sc == "free" ? Menu::FREE
-               : sc == "slots" ? Menu::SLOTS : sc == "options" ? Menu::OPTIONS : sc == "handling" ? Menu::HANDLING : sc == "graphics" ? Menu::GRAPHICS : sc == "voyages" ? Menu::VOYAGES : Menu::TITLE);
+               : sc == "slots" ? Menu::SLOTS : sc == "options" ? Menu::OPTIONS : sc == "handling" ? Menu::HANDLING : sc == "graphics" ? Menu::GRAPHICS : sc == "experience" ? Menu::EXPERIENCE : sc == "voyages" ? Menu::VOYAGES : Menu::TITLE);
     if (sc == "free" && opt_.levelGiven) menu_.setFreeLevel(opt_.level, true); // (the level's row in focus)
     // The debriefs, of made-up runs on NORMAL that end as the game's do, then the Voyage's screen with what they opened:
     // debrief-over (a game over, nothing new), debrief-first (levels beaten for the first time),
@@ -4144,7 +4144,7 @@ static int start(int argc, char** argv) {
             }
             return 0;
         }
-        else if (a == "--drop-frame") o.dropFrame = true;
+        else if (a == "--drop-indicator") o.dropFrame = true;
         else if (a == "--no-drop-blocks") o.dropBlocks = false;
         else if (a == "--stream") o.stream = o.hidden = true;
         else if (a == "--seed" && i + 1 < argc) o.seed = std::stoull(argv[++i]);
