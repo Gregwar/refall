@@ -1,5 +1,5 @@
 #pragma once
-// The drop told by the blocks (OPTIONS > DROP FRAME, with droprings.hpp): while it lasts the whole stack, the falling piece, its
+// The drop told by the blocks (OPTIONS > GRAPHICS > DROP BLOCKS): while it lasts the whole stack, the falling piece, its
 // ghost, HOLD and NEXT are one thing, a single vivid tint of the world's, or one gradient between two colors running through
 // all of them; what is there is no longer a pile of seven colors, at any moment of it. The pieces are told apart by steps of
 // lightness (two that touch have not the same one) and by their own outlines.
@@ -21,7 +21,7 @@
 class DropTint {
 public:
     enum Way { TINT, UP, ACROSS, RISING, HEART, POSTER, SCALE }; // one tint; two colors: from the foot up, from left to right, from the lower left, from the stack's heart out; POSTER: each piece one or the other, flat;
-    // SCALE: `a` then `other`, from the foot up, a map's
+    // (with `other`: `a` or one of the two there); SCALE: `a` then `other`, from the foot up, a map's
     // A world's: its tint, or its two colors (sRGB); how it runs; how dark a line
     // is laid at the pieces' limits (0 .. 1); GLOW: blocks drawn in lines of light
     // on the dark, which spill a little out of their cells; SOFT: even steps, the light ones paler;
@@ -61,6 +61,7 @@ private:
     vec3 ramp_[STEPS][ALONG];
     bool made_ = false;
     vec3 colorAt(float step, float x, float y) const;
+    float posterAt(float step) const;
     // ---- Each piece of the stack's step, by its number: chosen as it is laid, away from those it touches.
     struct Laid { int32_t piece = 0; float from = 0.f, step = 0.f, age = 1e3f; };
     static constexpr int LAID = 1024;

@@ -156,7 +156,7 @@ in vec2 vP;
 flat in float vShown;
 out vec4 frag;
 uniform sampler2D uPic, uOwn, uRamp;
-uniform float uAlpha, uIn, uStep[7];
+uniform float uAlpha, uIn, uStep[7], uFlat[7]; // (uFlat: POSTER, a type's color)
 uniform int uWay;
 uniform vec2 uSlide[4]; // the rows cleared: how high, how much there is of them outside
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -184,7 +184,7 @@ void main() {
         if (like <= best) continue;
         best = like;
         float a = min(size / n, 1.6); // (how much of it there is)
-        vec3 t = texture(uRamp, vec2(along(vP) * 32.0 / 33.0 + 0.5 / 33.0, uStep[i])).rgb;
+        vec3 t = texture(uRamp, vec2((uWay == 5 ? uFlat[i] : along(vP)) * 32.0 / 33.0 + 0.5 / 33.0, uStep[i])).rgb;
         k = max(c + a * (t * t - own), 0.0);
         // (what is of the tint's hue already, a block its world throws out in it, stays)
         vec3 th = t * t - dot(t * t, LUMA);
@@ -277,7 +277,7 @@ DropTint::Look DropTint::look(const char* world, const char* variant, const vec3
     const size_t n = std::strlen(world);
     const auto slides = [&](Look l) {
         for (const char* w : {"BRICKS", "RECYCLE", "ORIGAMI", "LANTERNS"}) l.slides = l.slides || std::strcmp(w, world) == 0;
-        for (const char* w : {"BIOME", "ARCHITECT", "VECTOR"}) l.sides = l.sides || std::strcmp(w, world) == 0;
+        for (const char* w : {"BIOME", "ARCHITECT", "VECTOR", "BRUTALIST"}) l.sides = l.sides || std::strcmp(w, world) == 0;
         for (const char* w : {"RISOGRAPH", "SUMI", "BAUHAUS"}) l.paper = l.paper || std::strcmp(w, world) == 0;
         return l;
     };
@@ -381,7 +381,8 @@ void DropTint::setLook(const Look& l) {
 // The color this drop has drawn, and the ramp of it if it is not the one there.
 void DropTint::resolve() {
     Look l = asked_;
-    if (l.others && l.way != SCALE && pick_ % (l.others + 1)) l.a = asked_.other[pick_ % (l.others + 1) - 1];
+    const bool stops = l.way == SCALE || (l.way == POSTER && l.others); // (`other`: more colors at once, not one a drop)
+    if (l.others && !stops && pick_ % (l.others + 1)) l.a = asked_.other[pick_ % (l.others + 1) - 1];
     const auto same = [](const vec3& a, const vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
     if (made_ && l.on == look_.on && l.way == look_.way && l.drawn == look_.drawn && l.others == look_.others && l.slides == look_.slides && l.sides == look_.sides && l.paper == look_.paper && l.seam == look_.seam && same(l.a, look_.a) && same(l.b, look_.b)) return;
     made_ = true;
@@ -389,7 +390,7 @@ void DropTint::resolve() {
     for (int j = 0; j < ALONG; j++) {
         float t = (float)j / (ALONG - 1);
         vec3 a = okOf(l.a), b = l.way == TINT ? a : okOf(l.b);
-        if (l.way == SCALE) {
+        if (stops) {
             const int i = std::min((int)(t * l.others), l.others - 1);
             t = t * l.others - i;
             a = okOf(i ? l.other[i - 1] : l.a);
@@ -431,11 +432,17 @@ void DropTint::resolve() {
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+// POSTER: which of its colors a step takes, 0 .. 1 along the ramp.
+float DropTint::posterAt(float step) const {
+    if (!look_.others) return saturate(0.5f + 6.f * (step + 0.25f));
+    return 0.5f * (saturate(0.5f + 6.f * (step + 0.3f)) + saturate(0.5f + 6.f * (step - 0.3f)));
+}
+
 vec3 DropTint::colorAt(float step, float x, float y) const {
     float t = 0.f;
     switch (look_.way) {
     case TINT: break;
-    case POSTER: t = saturate(0.5f + 6.f * (step + 0.25f)); break;
+    case POSTER: t = posterAt(step); break;
     case SCALE:
     case UP: t = smoothstepf(-10.f, 0.5f, y); break;
     case ACROSS: t = smoothstepf(-5.5f, 5.5f, x); break;
@@ -463,7 +470,7 @@ void DropTint::step(float dt, bool playing, const Game& game) {
     if (now.on && !drawn_) { // (one drop's color, drawn as it is announced: never the last one's again)
         draw_ ^= draw_ << 13; draw_ ^= draw_ >> 17; draw_ ^= draw_ << 5;
         draw_ += (uint32_t)(now.beatSec * 1e5f);
-        const int n = asked_.way == SCALE ? 1 : asked_.others + 1;
+        const int n = asked_.way == SCALE || asked_.way == POSTER ? 1 : asked_.others + 1;
         if (n > 1) pick_ = (pick_ % n + 1 + (int)(draw_ % (uint32_t)(n - 1))) % n;
         resolve();
     }
@@ -831,7 +838,9 @@ void DropTint::keyed(int w, int h, const float* m, float alpha) {
     ugl::set1i(keyProg_, "uWay", (int)look_.way);
     ugl::set1f(keyProg_, "uIn", in_);
     ugl::set1f(keyProg_, "uAlpha", alpha * smoothstepf(0.f, 1.f, amp_) * play_);
-    float step[7];
+    float step[7], flat[7];
+    for (int i = 0; i < 7; i++) flat[i] = posterAt(typeStep(i));
+    glUniform1fv(ugl::U(keyProg_, "uFlat"), 7, flat);
     for (int i = 0; i < 7; i++) step[i] = ((0.5f + 0.5f * typeStep(i)) * (STEPS - 1) + 0.5f) / STEPS;
     glUniform1fv(ugl::U(keyProg_, "uStep"), 7, step);
     glUniform2fv(ugl::U(keyProg_, "uSlide"), 4, slide);

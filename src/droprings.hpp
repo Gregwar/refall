@@ -1,6 +1,5 @@
 #pragma once
-// The drop told round the well (--drop-rings, a trial: in the place of the glow, dropglow.hpp, and of its waves through the
-// blocks, dropwaves.hpp). Before the hit, rings close in on the well's frame, faster and faster, and each leaves it thicker,
+// The drop told round the well (OPTIONS > GRAPHICS > DROP FRAME). Before the hit, rings close in on the well's frame, faster and faster, and each leaves it thicker,
 // the last one on the hit; the frame stays thick through the drop, swelling a little on each beat and giving off a ring that
 // goes out; over the drop's last beats it gives back what it was given, gone with it. In each world's own colors (LOOKS,
 // droprings.cpp). All of it is told from the song's clock: a pause holds it, a jump in the song brings it gently to where it
@@ -25,7 +24,7 @@ public:
     static Look mix(const Look& a, const Look& b, float t); // (a change of world)
 
     void init();
-    void enable(bool on) { enabled_ = on; } // (OPTIONS > DROP FRAME)
+    void enable(bool on) { enabled_ = on; } // (OPTIONS > GRAPHICS > DROP FRAME)
     bool on() const { return enabled_ && prog_ != 0; }
     void set(const dropglow::State& s) { want_ = s; }
     // One frame's time; `playing`: false once the game is over.

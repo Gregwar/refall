@@ -137,6 +137,7 @@ void DropRings::init() {
 
 void DropRings::step(float dt, bool playing) {
     if (!prog_) return;
+    if (!enabled_) { s_.on = leaving_ = false; amp_ = width_ = 0.f; n_ = 0; return; } // (put on again: it fades in)
     play_ = std::clamp(play_ + (playing ? dt / 0.3f : -dt / 0.25f), 0.f, 1.f);
     // where the song jumps it leaves where it is, then comes in where it should be
     const dropglow::State& now = want_;

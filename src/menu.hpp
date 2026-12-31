@@ -133,7 +133,7 @@ public:
         Handling handling;      // OPTIONS > HANDLING
         int shake = -1;         // OPTIONS > WELL SHAKE (WellShake::Level; -1: not said)
         int beatShake = -1;     // OPTIONS > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
-        int dropFrame = -1;     // OPTIONS > DROP FRAME: 0 off, 1 on (-1: never chosen, DROP_FRAME)
+        int dropFrame = -1, dropBlocks = -1; // OPTIONS > GRAPHICS > DROP FRAME, DROP BLOCKS: 0 off, 1 on (-1: never chosen, on)
         int light = -1;         // OPTIONS > MENU COLORS: 0 dark, 1 light
         int freeMode = -1;
         std::string oneWorld, oneVariant, variantsOff;
@@ -141,7 +141,7 @@ public:
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   freeMode == o.freeMode && oneWorld == o.oneWorld && oneVariant == o.oneVariant && variantsOff == o.variantsOff && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && dropFrame == o.dropFrame && light == o.light && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && oneWorld == o.oneWorld && oneVariant == o.oneVariant && variantsOff == o.variantsOff && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && dropFrame == o.dropFrame && dropBlocks == o.dropBlocks && light == o.light && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -162,10 +162,10 @@ public:
     const Handling& handling() const { return hd_; }        // OPTIONS > HANDLING
     int wellShake() const { return shake_; }                // OPTIONS > WELL SHAKE
     int beatShake() const { return beatShake_; }           // OPTIONS > SHAKE ON BEAT
-    // OPTIONS > DROP FRAME: rings and a thick frame round the well tell the drop (DropRings), in the place of the glow and the waves.
-    static constexpr bool DROP_FRAME = false;
-    bool dropFrame() const { return dropFrame_ < 0 ? DROP_FRAME : dropFrame_ > 0; }
-    void setDropFrame(bool on) { dropFrame_ = on; }
+    // OPTIONS > GRAPHICS > DROP FRAME: rings and a thick frame round the well tell the drop (DropRings); DROP BLOCKS: so do the
+    // blocks, in the drop's colors (DropTint).
+    bool dropFrame() const { return dropFrame_ != 0; }
+    bool dropBlocks() const { return dropBlocks_ != 0; }
     static constexpr float TRY_FALL = 1.5f; // its small well's fall, rows a second
     bool takeCut() { return std::exchange(tryCut_, false); } // a piece appeared or turned in it (Input::cutShift)
     // An options page's "done", in the rows' place for a moment (instead of a message over the menu).
@@ -360,11 +360,11 @@ private:
     // the options: 0 the gamepad's page, 1 the handling's, 2 the graphics' page, 3 how much the well shakes (left / right or OK), 4 by the drop's beats too (the same), 5 the
     // menu's music on or off, 6 its sounds, 7 its colours, dark or light (kept
     // with the menu's place, the same on every save slot)
-    static constexpr int OPTION_ITEMS = 9;
+    static constexpr int OPTION_ITEMS = 8;
     bool music_ = true, sounds_ = true;
     int shake_ = WellShake::MEDIUM;
     int beatShake_ = WellShake::BEATS;
-    int dropFrame_ = -1;
+    int dropFrame_ = -1, dropBlocks_ = -1;
     bool light_ = false; // (its ground nearly white, its words dark)
     int optSel_ = 0, optYes_ = 0;
     // the save slots (left / right): OK on the one in use erases it (it asks first: YES / NO, NO focused), on another puts
@@ -379,7 +379,7 @@ private:
     int padSel_ = 0;
     // the graphics' page: anti-aliasing, shadows, effects, resolution, the GPU; each AUTO or forced (left / right or
     // OK go through its values)
-    static constexpr int GFX_ITEMS = 5;
+    static constexpr int GFX_ITEMS = 7;
     gfx::Settings gfx_;
     int gfxSel_ = 0;
     // the handling's page: its five values (left / right, faster as it is held), then the small well played in (Esc or B

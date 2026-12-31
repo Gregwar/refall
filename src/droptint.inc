@@ -156,12 +156,10 @@
     {"MYCELIUM:JADE", {true, {1.00f, 0.66f, 0.27f}, {1.00f, 0.37f, 0.55f}, DropTint::RISING}},
     {"ORBITAL STATION", {true, {1.00f, 1.00f, 1.00f}, vec3(-1.f), DropTint::TINT, 0.72f, DropTint::Look::SHINE}}, // its modules lit, in their own colors
     {"BRUTALIST:DUSK", {true, {1.00f, 0.69f, 0.29f}}},                              // its lit windows
-    {"BRUTALIST:WINTER", {true, {1.00f, 0.55f, 0.39f}}},                            // its crane, warm in the grey
     {"BRUTALIST:MOONLIGHT", {true, {1.00f, 0.82f, 0.48f}}},                         // its lit windows
     {"FRACTAL:OBSIDIAN", {true, {1.00f, 0.94f, 0.81f}}},                            // a warm white
     {"FRACTAL:RAINBOW", {true, {1.00f, 0.71f, 0.36f}, {0.80f, 0.49f, 1.00f}, DropTint::RISING}}, // its warm lines, its violet
     {"FRACTAL:MIDNIGHT", {true, {0.50f, 0.55f, 1.00f}, {0.91f, 0.52f, 0.94f}, DropTint::RISING}},
-    {"GLACIER:ICE", {true, {0.17f, 0.82f, 0.80f}, {0.30f, 0.60f, 1.00f}, DropTint::ACROSS}}, // its two ices
     {"ISLANDS:MOONLIGHT", {true, {1.00f, 0.94f, 0.81f}}},                           // the moon
     {"MANGA:AI", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // as SHONEN
     {"MANGA:NEWSPRINT", {true, {1.00f, 0.54f, 0.04f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // as SHONEN
@@ -187,7 +185,6 @@
     {"TERRARIUM:DESERT", {true, {0.45f, 0.88f, 0.72f}}},                            // its cactuses, light
     {"TERRARIUM:ORCHID", {true, {1.00f, 0.50f, 0.80f}, {0.62f, 0.88f, 0.37f}, DropTint::POSTER}}, // its orchids, its leaves
     {"LOST PANDA:BLOSSOM", {true, {1.00f, 0.64f, 0.74f}}},
-    {"TILES:TRENCADIS", {true, {0.94f, 0.31f, 0.23f}, {0.96f, 0.72f, 0.17f}, DropTint::POSTER, 0.72f, DropTint::Look::GOLD}}, // its red and its yellow
     {"MANGA:YORU", {true, {1.00f, 0.44f, 0.50f}, vec3(-1.f), DropTint::TINT, 0.00f, DropTint::Look::SOFT}}, // its dragon's crest
     {"GLACIER:DEEP", {true, {0.71f, 0.56f, 1.00f}, {0.47f, 0.72f, 1.00f}, DropTint::ACROSS}}, // its violet, its blue, light
     {"WATERCOLOR:STORM GREY", {true, {0.94f, 0.64f, 0.20f}, {0.61f, 0.79f, 0.96f}, DropTint::POSTER, 0.00f, DropTint::Look::GOLD}}, // gold and the light blue of its sky
@@ -196,3 +193,6 @@
     {"TIDE POOL:MIDNIGHT", {true, {0.89f, 0.91f, 0.94f}}},
     {"LOST PANDA:SUNNY", {true, {0.58f, 0.84f, 0.18f}}},                            // as LANTERN
     {"SHADOW:BLUEPRINT", {true, {1.00f, 0.71f, 0.24f}, {1.00f, 0.43f, 0.36f}, DropTint::ACROSS, 0.00f}}, // two warm lights
+    {"GLACIER:ICE", {true, {0.36f, 0.89f, 0.86f}, {0.53f, 0.73f, 1.00f}, DropTint::ACROSS}}, // its two ices
+    {"BRUTALIST:WINTER", {true, {1.00f, 0.65f, 0.53f}}},                            // its crane, warm in the grey, pale
+    {"TILES:TRENCADIS", {true, {1.00f, 0.49f, 0.39f}, vec3(-1.f), DropTint::POSTER, 0.72f, DropTint::Look::PLAIN, false, 2, {{0.40f, 0.71f, 1.00f}, {1.00f, 0.86f, 0.42f}}}}, // its red, its blue, its yellow

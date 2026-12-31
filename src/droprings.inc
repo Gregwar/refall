@@ -21,8 +21,8 @@
     {"BRICKS:CLASSIC", {{0.12f, 0.27f, 0.60f}, {0.26f, 0.46f, 0.86f}}},
     {"BRICKS:EARTH", {{0.40f, 0.25f, 0.16f}, {0.66f, 0.43f, 0.24f}}},
     {"BRUTALIST", {{1.f, 0.95f, 0.80f}, {1.f, 0.82f, 0.45f}, 0.85f}},                  // the sun on the concrete
-    {"BRUTALIST:WINTER", {{1.00f, 0.86f, 0.80f}, {1.00f, 0.62f, 0.47f}}},
     {"BRUTALIST:MOONLIGHT", {{1.00f, 0.94f, 0.80f}, {1.00f, 0.82f, 0.48f}}},
+    {"BRUTALIST:WINTER", {{1.00f, 0.90f, 0.85f}, {1.00f, 0.71f, 0.60f}}},
     {"CELESTIAL OCEAN:FIRST LIGHT", {{1.f, 0.84f, 0.94f}, {0.95f, 0.56f, 0.88f}}},     // its nebula
     {"CELESTIAL OCEAN:MIDNIGHT", {{0.86f, 0.90f, 1.f}, {0.58f, 0.68f, 1.f}}},
     {"CELESTIAL OCEAN:RED GIANT", {{1.f, 0.90f, 0.76f}, {1.f, 0.72f, 0.46f}}},

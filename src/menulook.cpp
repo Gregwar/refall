@@ -38,12 +38,14 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
 #else
                 {"RESOLUTION", a(RES[g.resolution], g.resolution == 0, "100%")},
 #endif
-                {"GPU", GPU[g.gpu]}};
+                {"GPU", GPU[g.gpu]},
+                {"DROP FRAME", m.dropFrame() ? "ON" : "OFF", !m.dropFrame()},
+                {"DROP BLOCKS", m.dropBlocks() ? "ON" : "OFF", !m.dropBlocks()}};
     }
     static const char* SHAKE[] = {"OFF", "LOW", "MEDIUM", "HIGH"};
     static const char* BEATS[] = {"OFF", "EVERY BEAT", "EVERY 2 BEATS"};
     return {{"GAMEPAD", ""}, {"HANDLING", ""}, {"GRAPHICS", ""}, {"WELL SHAKE", SHAKE[m.shake_], m.shake_ == 0},
-            {"SHAKE ON BEAT", BEATS[m.beatShake_], m.beatShake_ == 0 || m.shake_ == 0}, {"DROP FRAME", m.dropFrame() ? "ON" : "OFF", !m.dropFrame()}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_},
+            {"SHAKE ON BEAT", BEATS[m.beatShake_], m.beatShake_ == 0 || m.shake_ == 0}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_},
             {"MENU COLORS", m.light_ ? "LIGHT" : "DARK"}};
 }
 

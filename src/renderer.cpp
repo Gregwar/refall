@@ -430,7 +430,7 @@ void Renderer::render(const Game& game, const MusicState& music, double time, fl
     veilK_ = std::clamp(veilK_ + (asks ? dt : -dt) / 0.12f, 0.f, 1.f);
     rings_.step(dt, !game.over());
     tint_.step(dt, !paused && !game.over(), game);
-    if (rings_.on()) { // (their colors found as a world comes, not at its first drop)
+    { // (their colors found as a world comes, not at its first drop)
         ringsLook(cur_, 0);
         if (next_.u) ringsLook(next_, 1);
     }
@@ -697,11 +697,8 @@ void Renderer::dropRings(const Game& game, float alpha) {
 }
 
 void Renderer::dropGlowUnder(const Game& game, bool paused, float alpha) {
-    if (rings_.on()) {
-        dropTint(game, alpha);
-        dropRings(game, alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)));
-        return;
-    }
+    dropTint(game, alpha);
+    dropRings(game, alpha * (paused ? 0.5f : 1.f) * (1.f - smoothstepf(0.f, 1.f, bonusK_)));
     dropWaves(game, alpha);
     glowShows_ = glow_.step(paused ? 0.f : hudDt_, !game.over());
     if (!glowShows_) return;
@@ -750,7 +747,7 @@ void Renderer::shakeWell() {
 }
 
 void Renderer::dropGlowOver(const Game& game, bool paused, float alpha) {
-    if (rings_.on()) dropRings(game, alpha * (paused ? 0.5f : 1.f) * smoothstepf(0.f, 1.f, bonusK_));
+    dropRings(game, alpha * (paused ? 0.5f : 1.f) * smoothstepf(0.f, 1.f, bonusK_));
     if (glowShows_) dropGlow(alpha * (paused ? 0.5f : 1.f) * smoothstepf(0.f, 1.f, bonusK_), 1.f);
 }
 

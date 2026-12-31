@@ -87,17 +87,16 @@ public:
     void setUnifiedHud(bool on) { unified_ = on; }
     bool unifiedHud() const { return unified_; }
 
-    // The drop's glow (dropglow.hpp): where the song is round its drops, every frame; dropglow::State{}: none.
+    // The drop's cues: where the song is round its drops, every frame; dropglow::State{}: none.
     void setDropGlow(const dropglow::State& s) {
-        glow_.set(rings_.on() ? dropglow::State{} : s);
-        waves_.set(rings_.on() ? dropglow::State{} : s);
         rings_.set(s);
         tint_.set(s);
         shake_.set(s);
     }
-    // OPTIONS > DROP FRAME: rings and a thick frame round the well in the place of that glow and its waves (droprings.hpp), and
-    // the blocks in the drop's colors (droptint.hpp); at any moment.
-    void setDropRings(bool on) { rings_.enable(on); tint_.enable(on); }
+    // OPTIONS > GRAPHICS > DROP FRAME: rings and a thick frame round the well (droprings.hpp); DROP BLOCKS: the blocks in the
+    // drop's colors (droptint.hpp). Each by itself, at any moment: both are ready from the start. (The glow and the waves they
+    // came in the place of, glow_ and waves_, are told nothing any more: they never show.)
+    void setDropCues(bool frame, bool blocks) { rings_.enable(frame); tint_.enable(blocks); }
     void setWellShake(int level, int beats) { // OPTIONS > WELL SHAKE (WellShake::Level), SHAKE ON BEAT
         shake_.setLevel(level);
         shake_.setBeats(beats);

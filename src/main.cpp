@@ -95,7 +95,7 @@ struct Options {
     std::vector<std::string> paths;
     bool cheatSkip = false;  // --cheat-skip: S completes the song
     bool autoplay = false, mute = false, fullscreen = false, hidden = false, shuffle = true;
-    bool dropRings = false; // --drop-rings: OPTIONS > DROP FRAME on
+    bool dropFrame = true, dropBlocks = true; // --no-drop-frame, --no-drop-blocks: without them, whatever OPTIONS > GRAPHICS says
     bool stream = false; // --stream: played from afar (tools/stream.py)
     std::string shotPrefix;
     int shotCount = 0;
@@ -214,9 +214,8 @@ static void usage() {
         "  --cheat-skip         S completes the song, or on the Voyage's screen clears the four levels round the one chosen (testing;\n"
         "                       S is then no soft drop); Ctrl+Shift+Left/Right also seek in a Voyage's song\n"
         "  --mute               no sound\n"
-        "  --drop-rings         OPTIONS > DROP FRAME on: rings closing in on the well's frame announce a drop, and it stays thick\n"
-        "                       through it, the blocks in one vivid tint of the world's, or two (in the place of the glow and\n"
-        "                       the waves of light in the blocks)\n"
+        "  --no-drop-frame      without the rings and the thick frame that tell a drop (OPTIONS > GRAPHICS > DROP FRAME)\n"
+        "  --no-drop-blocks     the blocks in their own colors through a drop (OPTIONS > GRAPHICS > DROP BLOCKS)\n"
         "  --stream             played from afar (tools/stream.py runs it): no window, in real time, each frame raw RGB\n"
         "                       on the fd REFALL_STREAM_VIDEO_FD, the sound (16-bit stereo) on REFALL_STREAM_AUDIO_FD, a\n"
         "                       gamepad's state per line on stdin (\"pad BUTTONS AXES\": 15 digits, 6 numbers)\n"
@@ -253,7 +252,7 @@ static void usage() {
         "                       folder); slots 2 and 3 in slot2/ and slot3/ next to it\n"
         "  --playlists FILE     free play's remembered playlists (default: playlists.tsv in the user data folder)\n"
         "  --no-menu-music      no music on the menu's screens\n"
-        "  --menu-shot OUT.png  a screenshot of a menu (--menu-screen title|voyages|campaign|free|slots|options|handling|debrief-over|\n"
+        "  --menu-shot OUT.png  a screenshot of a menu (--menu-screen title|voyages|campaign|free|slots|options|handling|graphics|debrief-over|\n"
         "                       debrief-first|debrief-new|debrief-clear|debrief-long|debrief-all|debrief-complete|\n"
         "                       debrief-free, --menu-level N, --menu-time SECONDS into the screen), then exit (testing)\n"
         "  --menu-clip OUT.mp4  a video walking through the menus (needs ffmpeg), then exit; --menu-demo shows\n"
@@ -2170,7 +2169,6 @@ int App::run() {
             if (!opt_.worlds.empty()) pl.worldsOff = menu_.place().worldsOff;
             menu_.restore(pl, !opt_.difficultyGiven);
         }
-        if (opt_.dropRings) menu_.setDropFrame(true);
         savedPlace_ = lastPlace_ = menu_.place();
     }
     if (menuEnabled_ && opt_.menuMusic && menu_.music()) startMenuMusic();
@@ -2914,10 +2912,10 @@ bool App::frame() {
             }
         }
         worldAge_ += dt;
-        // The drop's glow behind the well: where the song is round a drop (none in 40 LINES, where nothing speeds up)
+        // The drop's cues: where the song is round a drop (none in 40 LINES, where nothing speeds up)
         static const char *shakeHeld = std::getenv("REFALL_WELL_SHAKE"), *beatsHeld = std::getenv("REFALL_SHAKE_BEATS"); // (0 .. 3, 0 .. 2: clips)
         R_.setWellShake(shakeHeld ? std::atoi(shakeHeld) : menu_.wellShake(), beatsHeld ? std::atoi(beatsHeld) : menu_.beatShake());
-        R_.setDropRings(menuEnabled_ ? menu_.dropFrame() : opt_.dropRings);
+        R_.setDropCues(opt_.dropFrame && menu_.dropFrame(), opt_.dropBlocks && menu_.dropBlocks());
         R_.setDropGlow(fallFollowsSong() && track_ && !songFinished() ? dropglow::at(track_->analysis, songTime_) : dropglow::State{});
 
         fbSize(fbw, fbh);
@@ -3227,6 +3225,7 @@ bool App::loadPlace(Menu::Place& pl) const {
         pl.shake = g.shake;
         pl.beatShake = g.beatShake;
         pl.dropFrame = g.dropFrame;
+        pl.dropBlocks = g.dropBlocks;
         pl.light = g.light;
     }
     return known;
@@ -3294,6 +3293,7 @@ void App::applyOption(const Menu::Choice& c) {
                 g.shake = menu_.place().shake;
                 g.beatShake = menu_.place().beatShake;
                 g.dropFrame = menu_.place().dropFrame;
+                g.dropBlocks = menu_.place().dropBlocks;
                 g.light = menu_.place().light;
                 Menu::savePlace(slots_.globalPlacePath(), g);
             }
@@ -3377,7 +3377,7 @@ void App::keepPlace(bool now) {
     if (pl != lastPlace_) { lastPlace_ = pl; placeChangedAt_ = runTime_; }
     if (pl != savedPlace_ && (now || runTime_ - placeChangedAt_ > 1.5f)) {
         Menu::savePlace(placePath_, pl);
-        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake || pl.dropFrame != savedPlace_.dropFrame || pl.light != savedPlace_.light)) { // (every slot's)
+        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake || pl.dropFrame != savedPlace_.dropFrame || pl.dropBlocks != savedPlace_.dropBlocks || pl.light != savedPlace_.light)) { // (every slot's)
             Menu::Place g;
             Menu::loadPlace(slots_.globalPlacePath(), g);
             g.music = pl.music;
@@ -3387,6 +3387,7 @@ void App::keepPlace(bool now) {
             g.shake = pl.shake;
             g.beatShake = pl.beatShake;
             g.dropFrame = pl.dropFrame;
+            g.dropBlocks = pl.dropBlocks;
             g.light = pl.light;
             Menu::savePlace(slots_.globalPlacePath(), g);
         }
@@ -3857,7 +3858,7 @@ int App::runMenuShot() {
     menu_.init(&campaign_, &progress_);
     const std::string& sc = opt_.menuScreen;
     menu_.open(sc == "campaign" || sc.rfind("debrief", 0) == 0 ? Menu::CAMPAIGN : sc == "free" ? Menu::FREE
-               : sc == "slots" ? Menu::SLOTS : sc == "options" ? Menu::OPTIONS : sc == "handling" ? Menu::HANDLING : sc == "voyages" ? Menu::VOYAGES : Menu::TITLE);
+               : sc == "slots" ? Menu::SLOTS : sc == "options" ? Menu::OPTIONS : sc == "handling" ? Menu::HANDLING : sc == "graphics" ? Menu::GRAPHICS : sc == "voyages" ? Menu::VOYAGES : Menu::TITLE);
     if (sc == "free" && opt_.levelGiven) menu_.setFreeLevel(opt_.level, true); // (the level's row in focus)
     // The debriefs, of made-up runs on NORMAL that end as the game's do, then the Voyage's screen with what they opened:
     // debrief-over (a game over, nothing new), debrief-first (levels beaten for the first time),
@@ -4142,7 +4143,8 @@ static int start(int argc, char** argv) {
             }
             return 0;
         }
-        else if (a == "--drop-rings") o.dropRings = true;
+        else if (a == "--no-drop-frame") o.dropFrame = false;
+        else if (a == "--no-drop-blocks") o.dropBlocks = false;
         else if (a == "--stream") o.stream = o.hidden = true;
         else if (a == "--seed" && i + 1 < argc) o.seed = std::stoull(argv[++i]);
         // (the worlds were called universes, and scenes before that: older command lines still work)
