@@ -28,6 +28,8 @@ struct Block {
     int type = 0, side = 0;    // its piece; the heap it is thrown to (0 left, 1 right)
     int id = 0;                // its number, for the cranes
     float seed = 0.f;
+    float drop = 0.f;          // how much of the drop's color it has (World::thrownAt)
+    bool settled = false;      // it has lain once: its color stays as it is
     float gone = 0.f;          // over the yard's cap: 0 .. 1 it shrinks away
 };
 
@@ -40,7 +42,8 @@ public:
     // seen from `eye` before it.
     void place(float front, float clear, float eye);
     // A block thrown out of the well at `from`, to land about `to`, `up` its upward kick.
-    void throwOut(const vec3& from, const vec3& to, float up, const vec3& spin, int type, float seed, int side);
+    void throwOut(const vec3& from, const vec3& to, float up, const vec3& spin, int type, float seed, int side, float drop);
+    void turn(float k);                       // the drop's color on those still on their way
     void step(float dt);
     void take(size_t i);                      // off the heap: what lay on it settles again
     bool exposed(size_t i) const;             // nothing lies on it

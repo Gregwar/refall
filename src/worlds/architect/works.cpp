@@ -120,7 +120,7 @@ float ArchitectWorld::reserve(int arm) const {
 }
 
 // A block of the well thrown out of it (x, y: its cell), to the side its colour is wanted on.
-void ArchitectWorld::throwBlock(int x, int y, int type, float seed, float power) {
+void ArchitectWorld::throwBlock(int x, int y, int type, float seed, float power, float drop) {
     int side = HUE[type] < 0.49f ? 0 : HUE[type] > 0.51f ? 1 : broughtTo_[0] <= broughtTo_[1] ? 0 : 1;
     // (the arms take as many each: a colour that comes more than the others spills over)
     if (broughtTo_[side] > broughtTo_[1 - side] + 24) side = 1 - side;
@@ -135,7 +135,7 @@ void ArchitectWorld::throwBlock(int x, int y, int type, float seed, float power)
     const vec3 to((heap.x + s * (0.8f * u - 1.5f)) * (0.9f + 0.1f * power), as::BLOCK_S * 0.5f, heap.z + 0.8f + 0.55f * v);
     const vec3 dir = normalize(vec3(to.x - from.x, 0.f, to.z - from.z));
     const vec3 axis = normalize(cross(vec3(0.f, 1.f, 0.f), dir) + vec3(rng_.range(-0.5f, 0.5f), rng_.range(-0.5f, 0.5f), rng_.range(-0.5f, 0.5f)));
-    yard_.throwOut(from, to, rng_.range(6.f, 13.5f) * power, axis * (rng_.range(3.f, 9.f) * (rng_.chance(0.8f) ? 1.f : -1.f)), type, seed, side);
+    yard_.throwOut(from, to, rng_.range(6.f, 13.5f) * power, axis * (rng_.range(3.f, 9.f) * (rng_.chance(0.8f) ? 1.f : -1.f)), type, seed, side, drop);
 }
 
 // A still: `blocks` blocks have come out of the well, all laid but the heaps.
@@ -300,6 +300,7 @@ void ArchitectWorld::hookOn(Crane& c) {
         h.type = B[best].type;
         h.id = B[best].id;
         h.seed = B[best].seed;
+        h.drop = B[best].drop;
         h.p0 = h.p = B[best].p1;
         const vec4& q = B[best].q1;
         h.q0 = h.q = Q{q.x, q.y, q.z, q.w};
@@ -416,7 +417,7 @@ void ArchitectWorld::updateCrane(Crane& c, float dt) {
             h.p = vec3(lerpf(h.from.x, sl.c.x, xz), lerpf(h.from.y, sl.c.y, y), lerpf(h.from.z, sl.c.z, xz));
             h.q = nlerp(h.fromQ, h.q1, xz);
             if (k >= 1.f) {
-                laid_[h.slot] = {h.type, h.seed, h.q1};
+                laid_[h.slot] = {h.type, h.seed, h.q1, h.drop};
                 laidN_++;
                 h.slot = -1;
             } else done = false;
@@ -499,7 +500,7 @@ void ArchitectWorld::updateWorks(float dt, float workDt) {
         ClearCell& c = clearing_[i];
         c.t += dt * clearPace_;
         if (c.t < c.delay + 0.13f) { i++; continue; }
-        throwBlock(c.x, c.y, c.type, c.seed, c.power);
+        throwBlock(c.x, c.y, c.type, c.seed, c.power, c.drop);
         clearing_[i] = clearing_.back();
         clearing_.pop_back();
     }
@@ -515,8 +516,8 @@ void ArchitectWorld::updateWorks(float dt, float workDt) {
     p_ = std::min(saturate((float)brought_ / std::max(1, plan_.need)), p_ + 0.02f * workDt);
 }
 
-void ArchitectWorld::pushBlock(const vec3& p, const Q& q, int type, float seed, float scale, float thrown) {
-    const vec3 col = lerp(pieceCol(type), inDrop(pieceCol(type), type), thrown);
+void ArchitectWorld::pushBlock(const vec3& p, const Q& q, int type, float seed, float scale, float drop) {
+    const vec3 col = pieceCol(type, drop);
     const float s = as::BLOCK_S * scale;
     inst_[as::BOX].push_back({{p.x, p.y, p.z, seed}, {s, s, s, (float)as::BLOCK}, {col.x, col.y, col.z, 0.f}, {q.x, q.y, q.z, q.w}, {0.f, 0.f, 0.f, 0.f}});
 }
@@ -524,18 +525,19 @@ void ArchitectWorld::pushBlock(const vec3& p, const Q& q, int type, float seed, 
 void ArchitectWorld::drawWorks() {
     const float down = sink_ > 0.f ? -(plan_.top + 2.f) * smoothstepf(0.f, 1.f, sink_) : 0.f;
     for (size_t i = 0; i < laid_.size(); i++)
-        if (laid_[i].type >= 0) pushBlock(plan_.slots[i].c + vec3(0.f, down, 0.f), laid_[i].q, laid_[i].type, laid_[i].seed);
+        if (laid_[i].type >= 0) pushBlock(plan_.slots[i].c + vec3(0.f, down, 0.f), laid_[i].q, laid_[i].type, laid_[i].seed, 1.f, laid_[i].drop);
+    yard_.turn(thrownAt(0.f)); // (thrown in a drop, they keep its colors: in the heap, on the hook, in the building)
     const std::vector<arch_yard::Block>& B = yard_.blocks();
     for (size_t i = 0; i < B.size(); i++) {
         vec3 p;
         vec4 q;
         yard_.pose(i, p, q);
-        pushBlock(p + vec3(0.f, down, 0.f), Q{q.x, q.y, q.z, q.w}, B[i].type, B[i].seed, 1.f - B[i].gone, B[i].lain > 0.f ? 0.f : 1.f - smoothstepf(0.15f, 0.7f, B[i].still)); // (thrown in a drop: in its colors till it lies)
+        pushBlock(p + vec3(0.f, down, 0.f), Q{q.x, q.y, q.z, q.w}, B[i].type, B[i].seed, 1.f - B[i].gone, B[i].drop);
     }
     for (const Crane& c : cranes_) {
         if (c.phase < 4 || c.phase > 6) continue; // (before, they are the heap's; after, the arena's)
         for (const Held& h : c.load)
-            if (h.slot >= 0) pushBlock(h.p + vec3(0.f, down, 0.f), h.q, h.type, h.seed);
+            if (h.slot >= 0) pushBlock(h.p + vec3(0.f, down, 0.f), h.q, h.type, h.seed, 1.f, h.drop);
     }
 }
 

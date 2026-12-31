@@ -32,6 +32,7 @@ public:
     bool bridgeable() const override { return true; }
     void setBridge(const Bridge& b) override { bridge_ = b; }
     bool hostText() const override { return true; }
+    bool dropColors() const override { return true; }
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
@@ -43,7 +44,7 @@ private:
     std::vector<Inst> blocks_;                     // the well's pieces (boxes, the board's camera)
     void push(const Part& p);
     void pushRaw(int mesh, const vec3& c, const vec3& s, const Q& q, int mat, const vec3& col);
-    void pushBlock(const vec3& p, const Q& q, int type, float seed, float scale = 1.f, float thrown = 0.f);
+    void pushBlock(const vec3& p, const Q& q, int type, float seed, float scale, float drop); // (drop: how much of the drop's color it has)
 
     // ---- The works (works.cpp): the plan, what is laid of it, the heaps.
     arch_site::Plan plan_;
@@ -51,7 +52,7 @@ private:
     arch_site::Palette pal_;
     int builtVariant_ = -1;
     void buildLand();
-    struct Laid { int type = -1; float seed = 0.f; Q q; }; // a place of the plan (type -1: nothing there yet)
+    struct Laid { int type = -1; float seed = 0.f; Q q; float drop = 0.f; }; // a place of the plan (type -1: nothing there yet)
     std::vector<Laid> laid_;
     struct BayState { int next = 0; bool taken = false; };  // the next of its places to lay; a crane is on it
     std::vector<BayState> bays_;
@@ -61,7 +62,7 @@ private:
     vec3 heapAt(int arm) const;                    // a heap's middle
     void newSite(int lines);                       // the bare court, the plan for the blocks of so many rows
     void layAtOnce(int blocks);                    // a still (test hook): so many blocks brought, laid but for the heaps
-    void throwBlock(int x, int y, int type, float seed, float power);
+    void throwBlock(int x, int y, int type, float seed, float power, float drop = 0.f);
     void updateWorks(float dt, float workDt);
     float sinceThrow_ = 99.f, sink_ = 0.f;         // sink_: a new game, the works going back into the ground (0 .. 1)
     int siteLines_ = 0;                            // the rows the plan was made for
@@ -80,6 +81,7 @@ private:
         vec3 off;                   // its place on the hook, from the hook
         vec3 from; Q fromQ;         // as its letting down starts
         bool down = false;
+        float drop = 0.f;           // how much of the drop's color it has: to its place in the building
     };
     struct Crane {
         int arm = 0;
@@ -116,14 +118,14 @@ private:
     float seeds_[22][10] = {};
     void syncCells(const Game& g);
     void buildBoard(const Game& g);
-    struct ClearCell { int x, y, type; float seed, t, delay, power; };
+    struct ClearCell { int x, y, type; float seed, t, delay, power, drop = 0.f; };
     std::vector<ClearCell> clearing_, lost_; // (lost_: a game over's stack)
     struct Dust { vec3 p, v; float t, life, size; };
     std::vector<Dust> dust_;
     std::vector<float> flat_;                     // soft quads in board space: x y z, r g b a, qx qy sx sy
     void quad(const vec3& c, float hw, float hh, const vec3& col, float a, float sx, float sy);
     void line(float x0, float y0, float x1, float y1, float z, float w, const vec3& col, float a);
-    vec3 pieceCol(int type) const;
+    vec3 pieceCol(int type, float k) const; // k: how far it has changed for the drop's color
     float overT_ = -1.f;
     bool hardPending_ = false;
 
