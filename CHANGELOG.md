@@ -3,6 +3,23 @@
 Each release's section is its GitHub release message (the release workflow takes the section of its tag): the
 changes to the whole game, then those of single universes, each list with the most important changes first.
 
+## 1.2.0
+
+### Game
+
+- **The blocks change in the drop**: in nearly every world they take other colours for as long as it lasts, each in its own matter: ice grows, ink floods in, windows light up again (OPTIONS > EXPERIENCE > DROP BLOCKS).
+- **Every press counts**: controllers are read 500 times a second and the keyboard press by press, each one played at its own time.
+- **DROP INDICATOR**, off at first: a frame closes in on the well, and the drop starts when it gets there. It takes the place of 1.1.0's glow and light through the blocks.
+- OPTIONS > EXPERIENCE: a page for what the well and the blocks do with the music.
+- Menus easier to read: FREE PLAY, SAVE SLOTS, HANDLING.
+- Fixes: the variants you choose are kept from the first song on; a new piece is seen whole in HANDLING's TRY IT; free play on Xbox no longer offers playlists it can't download.
+
+### Worlds
+
+- **PIXEL**: the wells' inside much lighter, in its eight places.
+- **GIANT TREE**: its panels more opaque, without their thin line.
+- **VECTOR**: the ghost drawn in one clean line.
+
 ## 1.1.0
 
 ### Game
