@@ -50,6 +50,8 @@ std::string gpuName();
 // OPTIONS > GRAPHICS > GPU (0 auto, 1 performance, 2 power saving): kept in the page's storage, asked for when the page
 // makes its context next time (index.php)
 void setGpuPreference(int gpu);
+// OPTIONS > GRAPHICS > STATS: what a frame costs, in a corner of the page (always there with ?stats in its address)
+void showStats(bool on);
 // ?gfx=... in the page's address ("" without)
 std::string gfxParam();
 // ?lite=1 / ?lite=0 in the page's address: the worlds' light versions forced on or off (-1: neither)

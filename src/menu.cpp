@@ -192,6 +192,7 @@ Menu::Place Menu::place() const {
     p.dropFrame = dropFrame_;
     p.dropBlocks = dropBlocks_;
     p.light = light_ ? 1 : 0;
+    p.stats = stats_;
     return p;
 }
 
@@ -205,6 +206,7 @@ void Menu::restoreOptions(const Place& p) {
     if (p.dropFrame >= 0) dropFrame_ = p.dropFrame;
     if (p.dropBlocks >= 0) dropBlocks_ = p.dropBlocks;
     if (p.light >= 0) light_ = p.light != 0;
+    if (p.stats >= 0) stats_ = p.stats;
 }
 
 void Menu::restore(const Place& p, bool difficulties) {
@@ -270,6 +272,7 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "drop-blocks") p.dropBlocks = std::clamp(std::atoi(v.c_str()), -1, 1);
         else if (k == "shake-beats") p.beatShake = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "menu-light") p.light = std::atoi(v.c_str()) != 0;
+        else if (k == "stats") p.stats = std::atoi(v.c_str()) != 0;
         else if (k == "handling-das") p.handling.das = std::atoi(v.c_str());
         else if (k == "handling-arr") p.handling.arr = std::atoi(v.c_str());
         else if (k == "handling-dcd") p.handling.dcd = std::atoi(v.c_str());
@@ -291,10 +294,10 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
     std::fprintf(f, "# Refall: where the menu was (SAVE SLOTS > ERASE forgets it)\ntitle\t%d\nvoyage-difficulty\t%d\n"
                     "free-difficulty\t%d\nfree-mode\t%d\nnonstop-world\t%s\nnonstop-variant\t%s\nfree-variants-off\t%s\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
                     "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n"
-                    "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nhandling-lcd\t%d\nwell-shake\t%d\nshake-beats\t%d\ndrop-frame\t%d\ndrop-blocks\t%d\nmenu-light\t%d\n",
+                    "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nhandling-lcd\t%d\nwell-shake\t%d\nshake-beats\t%d\ndrop-frame\t%d\ndrop-blocks\t%d\nmenu-light\t%d\nstats\t%d\n",
                  p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.oneWorld.empty() ? "vanilla" : p.oneWorld.c_str(), p.oneVariant.c_str(), p.variantsOff.c_str(), p.worldsOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu,
-                 p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.handling.lcd, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake, p.dropFrame, p.dropBlocks, p.light > 0 ? 1 : 0);
+                 p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.handling.lcd, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake, p.dropFrame, p.dropBlocks, p.light > 0 ? 1 : 0, p.stats > 0 ? 1 : 0);
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
     return !ec;
@@ -375,7 +378,7 @@ Menu::Focus Menu::focus() {
     case TITLE: f.row = titleItem_; break;
     case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0) + 4 * (light_ ? 1 : 0); break;
     case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
-    case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * (gfx_.gpu + 8 * rate_)))); break;
+    case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * (gfx_.gpu + 8 * (stats_ + 2 * rate_))))); break;
     case EXPERIENCE: f.row = xpSel_; f.value = shake_ + 8 * (beatShake_ + 8 * (dropFrame() + 8 * dropBlocks())); break;
     case HANDLING:
         f.step = trying_ ? 1 : 0;
@@ -656,8 +659,8 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         // left / right (or OK, forward) through the row's values
         const int step = dx != 0 ? dx : ok ? 1 : 0;
         if (step) {
-            static const int COUNT[] = {gfx::AA_COUNT, 3, 3, 4, 3, RATES};
-            int* v[] = {&gfx_.aa, &gfx_.shadows, &gfx_.effects, &gfx_.resolution, &gfx_.gpu, &rate_};
+            static const int COUNT[] = {gfx::AA_COUNT, 3, 3, 4, 3, 2, RATES};
+            int* v[] = {&gfx_.aa, &gfx_.shadows, &gfx_.effects, &gfx_.resolution, &gfx_.gpu, &stats_, &rate_};
             *v[gfxSel_] = (*v[gfxSel_] + step + COUNT[gfxSel_]) % COUNT[gfxSel_];
         }
         if (back) { open(OPTIONS); optSel_ = 2; }

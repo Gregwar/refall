@@ -22,6 +22,6 @@ that Mesa).
 OPTIONS > GRAPHICS > FRAME RATE, on the Xbox alone: 60 as usual, 120 or UNLOCKED. The last two ask the console for its screen
 at 120 Hz (`HdmiDisplayInformation`, `start.cpp`; put back when the game leaves). The console still tells an app of 60 blanks a second, so past that
 the game presents without waiting for one. At 120 it reckons the blanks in between itself and gives each frame whole, in one, in the
-worlds that take less than 8 ms a frame; the others stay at a regular 60. UNLOCKED gives each frame as it is drawn, and may tear. The
-frames a second show at the top right, and every 5 s in the log (`[rate]`). The choice is not kept: each start is at 60 again.
+worlds that take less than 8 ms a frame; the others stay at a regular 60. UNLOCKED gives each frame as it is drawn, and may tear. OPTIONS >
+GRAPHICS > STATS shows the frames a second and whether the world is at 120, and the log tells them every 5 s (`[rate]`). The choice is not kept: each start is at 60 again.
 `portal.py start -- REFALL_TEST_RATE=1` starts at 120, `=2` unlocked.

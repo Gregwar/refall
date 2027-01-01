@@ -532,6 +532,81 @@ private:
             R_.onEvent(ev, game_);
         }
     }
+#ifndef REFALL_WEB
+    // OPTIONS > GRAPHICS > STATS: what the frames cost, top right, over everything (the menu too), told anew twice a second:
+    // the frames a second and the longest one, the game's own time and the GPU's for one, the picture's size. (The web's own:
+    // web::showStats.) Test hook: REFALL_TEST_STATS=OUT.png shows it whatever the menu says, the frame kept there every second.
+    std::chrono::steady_clock::time_point statsFree_{}, statsLast_{}, statsSince_{};
+    int statsN_ = 0;
+    double statsCpu_ = 0, statsWorst_ = 0;
+    std::vector<std::string> statsText_;
+    void drawStats() {
+        static const char* test = std::getenv("REFALL_TEST_STATS");
+        if (!test && (!menu_.stats() || offline_ || headless_)) { statsN_ = 0; statsText_.clear(); return; }
+        const auto now = std::chrono::steady_clock::now();
+        const auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
+        int w = 0, h = 0;
+        fbSize(w, h);
+        if (w <= 0 || h <= 0) return;
+        if (statsN_ == 0) { statsSince_ = now; statsCpu_ = statsWorst_ = 0; }
+        else {
+            statsCpu_ += ms(now - statsFree_);
+            statsWorst_ = std::max(statsWorst_, ms(now - statsLast_));
+        }
+        statsLast_ = now;
+        const double since = ms(now - statsSince_);
+        static int told = 0;
+        if (statsN_++ > 0 && since >= 500.0) {
+            const int n = statsN_ - 1;
+            char a[96], b[96], c[96];
+            std::snprintf(a, sizeof a, "%.0f FPS   WORST %.1f MS", 1000.0 * n / since, statsWorst_);
+            if (framePace_.gpu() > 0) std::snprintf(b, sizeof b, "CPU %.1f MS   GPU %.1f MS", statsCpu_ / n, framePace_.gpu());
+            else std::snprintf(b, sizeof b, "CPU %.1f MS", statsCpu_ / n);
+            const float scene = menuUp() ? 1.f : R_.share() * (R_.scalableScene() ? R_.sceneScale() : 1.f);
+            if (scene < 0.995f) std::snprintf(c, sizeof c, "%d X %d   SCENE %.0f%%", w, h, 100.f * scene);
+            else std::snprintf(c, sizeof c, "%d X %d", w, h);
+            statsText_ = {a, b, c};
+#ifdef REFALL_XBOX
+            if (rate_ != Menu::RATE_60) statsText_.push_back(rate_ == Menu::RATE_FREE ? "UNLOCKED" : light120_ ? "AT 120" : "AT 60: TOO HEAVY FOR 120");
+#endif
+            statsN_ = 1;
+            statsSince_ = now;
+            statsCpu_ = statsWorst_ = 0;
+            told++;
+        }
+        if (statsText_.empty()) return;
+        static TitleCard card;
+        static const bool ok = card.init();
+        if (!ok) return;
+        const float cap = std::max(0.014f * (float)std::min(w, h), 7.f), step = 2.1f * cap, pad = 1.1f * cap;
+        std::vector<TitleCard::Line> lines;
+        float wide = 16.f * cap; // (never narrower: the box still while its figures change)
+        for (const std::string& t : statsText_) {
+            TitleCard::Line l;
+            l.text = t;
+            l.cap = cap;
+            l.track = 0.12f;
+            l.alpha = 1.f;
+            wide = std::max(wide, card.width(l));
+            lines.push_back(l);
+        }
+        const float x = (float)w - 0.03f * (float)h - 2.f * pad - wide, y = 0.1f * (float)h, tall = 2.f * pad + cap + step * (float)(lines.size() - 1);
+        for (size_t i = 0; i < lines.size(); i++) { lines[i].x = x + pad; lines[i].y = y + pad + step * (float)i; }
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        GLfloat was[4];
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, was);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glEnable(GL_SCISSOR_TEST);
+        glScissor((int)x, h - (int)(y + tall), (int)(wide + 2.f * pad), (int)tall);
+        glClearColor(0.02f, 0.02f, 0.03f, 1.f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glDisable(GL_SCISSOR_TEST);
+        glClearColor(was[0], was[1], was[2], was[3]);
+        card.draw(lines.data(), (int)lines.size(), w, h, vec3(0.55f, 1.f, 0.6f), vec3(0.f));
+        static int kept = 0;
+        if (test && told > kept + 1) { kept = told; R_.screenshot(test); }
+    }
+#endif
     void swap() {
 #ifndef REFALL_WEB
         gpuprofile::frame();
@@ -543,6 +618,8 @@ private:
             runClip_.frame(w, h, audio_, headless_ && headless::nvidia());
         }
 #ifndef REFALL_WEB
+        const struct Done { std::chrono::steady_clock::time_point& at; ~Done() { at = std::chrono::steady_clock::now(); } } done{statsFree_};
+        if (!held_) drawStats();
         if (headless_ && testVsync() > 0.0) {
             framePace_.drawn();
             framePace_.wait();
@@ -603,7 +680,7 @@ private:
     // told of), where the world is light enough for it; the others stay on the 60 they are told, regular. UNLOCKED:
     // given as soon as it is drawn (the picture may tear).
     int rate_ = Menu::RATE_60, rateWanted_ = Menu::RATE_60;
-    double rateAt_ = 0, work_ = 0, fps_ = 60;
+    double rateAt_ = 0, work_ = 0;
     int calm_ = 0, interval_ = 1;
     bool light120_ = false;
     std::chrono::steady_clock::time_point freeAt_{};
@@ -634,10 +711,6 @@ private:
                 t0 = now;
             }
         }
-        static auto last = now;
-        const double dt = std::chrono::duration<double>(now - last).count();
-        last = now;
-        if (dt > 0) fps_ += (1.0 / std::max(dt, 0.001) - fps_) * 0.05;
         return halves;
     }
     // The menu's choice, once it rests for a moment (the screen goes black for a second or two as it changes).
@@ -1835,9 +1908,6 @@ std::vector<HudText> App::buildHud(float dt) {
         hud.push_back({"LEVEL " + std::to_string(game_.level()), c.x, c.y, 3.2f * s, 0.8f * a, true, true, HUD_TOAST});
     }
 
-#ifdef REFALL_XBOX
-    if (rate_ != Menu::RATE_60) hud.push_back({std::to_string((int)std::lround(fps_)) + " FPS", -28 * s, 100.f * s, 1.5f * s, 0.8f, true, false, HUD_HINT}); // (on trial)
-#endif
         // Input device toast.
     if (input_.deviceChangedTimer() > 0 && layout::touchPx <= 0.f && opt_.shotPrefix.empty() && opt_.clipPath.empty()) { // not in offline renders
         std::string d = input_.active() == Input::Gamepad ? "GAMEPAD  " + upper(input_.gamepadName()) : "KEYBOARD";
@@ -2342,6 +2412,7 @@ bool App::frame() {
         }
 #ifdef REFALL_WEB
         web::persist(runTime_);
+        web::showStats(menu_.stats());
         // (each world its own resolution; the 3D ones' scenes alone, the pieces and the HUD kept sharp)
         web::adaptResolution(menuUp() ? -1 : R_.world(), !menuUp() && R_.scalableScene(),
                              !menuUp() && R_.splittableScene(), songSerial_);
@@ -3258,6 +3329,7 @@ bool App::loadPlace(Menu::Place& pl) const {
         pl.dropFrame = g.dropFrame;
         pl.dropBlocks = g.dropBlocks;
         pl.light = g.light;
+        pl.stats = g.stats;
     }
     return known;
 }
@@ -3326,6 +3398,7 @@ void App::applyOption(const Menu::Choice& c) {
                 g.dropFrame = menu_.place().dropFrame;
                 g.dropBlocks = menu_.place().dropBlocks;
                 g.light = menu_.place().light;
+                g.stats = menu_.place().stats;
                 Menu::savePlace(slots_.globalPlacePath(), g);
             }
         }
@@ -3408,7 +3481,7 @@ void App::keepPlace(bool now) {
     if (pl != lastPlace_) { lastPlace_ = pl; placeChangedAt_ = runTime_; }
     if (pl != savedPlace_ && (now || runTime_ - placeChangedAt_ > 1.5f)) {
         Menu::savePlace(placePath_, pl);
-        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake || pl.dropFrame != savedPlace_.dropFrame || pl.dropBlocks != savedPlace_.dropBlocks || pl.light != savedPlace_.light)) { // (every slot's)
+        if (slots_.active() > 0 && (pl.music != savedPlace_.music || pl.sounds != savedPlace_.sounds || !(pl.graphics == savedPlace_.graphics) || pl.handling != savedPlace_.handling || pl.shake != savedPlace_.shake || pl.beatShake != savedPlace_.beatShake || pl.dropFrame != savedPlace_.dropFrame || pl.dropBlocks != savedPlace_.dropBlocks || pl.light != savedPlace_.light || pl.stats != savedPlace_.stats)) { // (every slot's)
             Menu::Place g;
             Menu::loadPlace(slots_.globalPlacePath(), g);
             g.music = pl.music;
@@ -3420,6 +3493,7 @@ void App::keepPlace(bool now) {
             g.dropFrame = pl.dropFrame;
             g.dropBlocks = pl.dropBlocks;
             g.light = pl.light;
+            g.stats = pl.stats;
             Menu::savePlace(slots_.globalPlacePath(), g);
         }
         savedPlace_ = pl;

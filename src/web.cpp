@@ -60,6 +60,7 @@ EM_JS(void, refall_stats_show, (double fps, double cpu, double cpuMax, double gp
                           "padding:4px 6px;white-space:pre;pointer-events:none";
         document.body.appendChild(d);
     }
+    d.style.display = "block";
     // the pieces, the well and the HUD (BRICKS) drawn at every frame at the canvas's resolution; the scene behind them
     // (WORLD) at its share of it (a 3D one's, scalable) and, split over n frames, whole once every n frames
     const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;
@@ -78,6 +79,7 @@ std::function<void()> g_mounted;
 std::function<bool()> g_frame;
 double g_resumed = 0; // when the browser handed the frame over (ms)
 double g_frameAt = 0; // the browser's time for this frame (its requestAnimationFrame stamp, s): the refreshes' own pace
+bool g_stats = false; // OPTIONS > GRAPHICS > STATS
 bool g_finished = false; // the last frame waited for the GPU (glFinish): its successor's lateness is the measure's own
 } // namespace
 
@@ -463,6 +465,11 @@ void persist(double now, bool force) {
     refall_sync();
 }
 
+void showStats(bool on) {
+    if (g_stats && !on && !refall_stats_wanted()) EM_ASM({ const d = document.getElementById("refallStats"); if (d) d.style.display = "none"; });
+    g_stats = on;
+}
+
 void runFrames(std::function<bool()> frame) {
     g_frame = std::move(frame);
     emscripten_set_main_loop([] {
@@ -470,7 +477,8 @@ void runFrames(std::function<bool()> frame) {
         g_frameAt = refall_frame_stamp() / 1000.0;
         // the frame's GPU time through timer queries (the adaptive resolution's measure, ?stats), read a few frames
         // later, never waited on
-        static const bool stats = refall_stats_wanted();
+        static const bool asked = refall_stats_wanted();
+        const bool stats = asked || g_stats;
         static const bool timer = g_timer = refall_extension("EXT_disjoint_timer_query_webgl2");
         static GLuint q[4] = {};
         static int qi = 0, qn = 0, frames = 0, gpuN = 0;

@@ -140,13 +140,14 @@ public:
         int beatShake = -1;     // OPTIONS > EXPERIENCE > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
         int dropFrame = -1, dropBlocks = -1; // OPTIONS > EXPERIENCE > DROP INDICATOR, DROP BLOCKS: 0 off, 1 on (-1: never chosen: the indicator off, the blocks on)
         int light = -1;         // OPTIONS > MENU COLORS: 0 dark, 1 light
+        int stats = -1;         // OPTIONS > GRAPHICS > STATS: 0 off, 1 on
         int freeMode = -1;
         std::string oneWorld, oneVariant, variantsOff;
         std::string worldsOff; // free play's worlds switched off, by their ids ("a,b": one it doesn't know yet is on)
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   freeMode == o.freeMode && oneWorld == o.oneWorld && oneVariant == o.oneVariant && variantsOff == o.variantsOff && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && dropFrame == o.dropFrame && dropBlocks == o.dropBlocks && light == o.light && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && oneWorld == o.oneWorld && oneVariant == o.oneVariant && variantsOff == o.variantsOff && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && dropFrame == o.dropFrame && dropBlocks == o.dropBlocks && light == o.light && stats == o.stats && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -164,6 +165,7 @@ public:
     // What the last update() has to be heard for (menusfx.hpp), once; nothing when they are off.
     std::vector<MenuSound> takeSounds() { return std::exchange(heard_, {}); }
     const gfx::Settings& graphics() const { return gfx_; } // OPTIONS > GRAPHICS
+    bool stats() const { return stats_; }                  // OPTIONS > GRAPHICS > STATS: what the frames cost, in a corner
     const Handling& handling() const { return hd_; }        // OPTIONS > HANDLING
     // OPTIONS > GRAPHICS > FRAME RATE, on the Xbox alone: the 60 frames a second it gives an app; 120 on a screen that has
     // them, in the worlds light enough; as many as the machine can. On trial: not kept, each start is at 60 again.
@@ -388,10 +390,11 @@ private:
     // tells), the control asked for
     static constexpr int PAD_ITEMS = 2;
     int padSel_ = 0;
-    // the graphics' page: anti-aliasing, shadows, effects, resolution, the GPU; each AUTO or forced (left / right or
-    // OK go through its values)
-    static constexpr int GFX_ITEMS = 5;
-    static bool rates(); // (the Xbox: a sixth row, FRAME RATE)
+    // the graphics' page: anti-aliasing, shadows, effects, resolution, the GPU, each AUTO or forced, and the stats (left / right
+    // or OK go through its values)
+    static constexpr int GFX_ITEMS = 6;
+    int stats_ = 0;
+    static bool rates(); // (the Xbox: a seventh row, FRAME RATE)
     int rate_ = RATE_60;
     gfx::Settings gfx_;
     int gfxSel_ = 0;
