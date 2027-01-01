@@ -366,7 +366,6 @@ void main() {
     int mat = int(vMat.x + 0.5);
     if (mat == 15) {
         vec4 b = gl_FrontFacing ? block() : vec4(0.0); // (the one of its two faces that is turned to us)
-        if (b.a < 0.004) discard;
         frag = vec4(b.rgb, uStackA) * b.a;
         return;
     }
