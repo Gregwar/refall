@@ -216,18 +216,18 @@ void Menu::restore(const Place& p, bool difficulties) {
     if (difficulties && p.freeDiff >= 0 && p.freeDiff < DIFF_COUNT) freeDiff_ = p.freeDiff;
     if (p.freeLevel >= 1) setFreeLevel(p.freeLevel);
     if (p.freeMode >= 0 && p.freeMode < FREE_MODE_COUNT) freeMode_ = p.freeMode;
-    if (!p.oneWorld.empty()) one_ = p.oneWorld;
-    oneVariant_ = p.oneVariant;
+    if (!p.oneWorld.empty()) one_ = worlds::present(p.oneWorld);
+    oneVariant_ = p.oneVariant.empty() ? "" : worlds::present(one_ + ":" + p.oneVariant).substr(one_.size() + 1);
     variantsOff_.clear();
     for (size_t a = 0; a < p.variantsOff.size();) {
         const size_t b = std::min(p.variantsOff.find(',', a), p.variantsOff.size());
-        if (b > a) variantsOff_.insert(p.variantsOff.substr(a, b - a));
+        if (b > a) variantsOff_.insert(worlds::present(p.variantsOff.substr(a, b - a)));
         a = b + 1;
     }
     worldsOff_.clear();
     for (size_t a = 0; a < p.worldsOff.size();) {
         const size_t b = std::min(p.worldsOff.find(',', a), p.worldsOff.size());
-        if (b > a) worldsOff_.insert(p.worldsOff.substr(a, b - a));
+        if (b > a) worldsOff_.insert(worlds::present(p.worldsOff.substr(a, b - a)));
         a = b + 1;
     }
     if (worldsOnCount() == 0) worldsOff_.clear(); // (none left that this version has: all of them)

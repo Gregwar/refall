@@ -1,11 +1,11 @@
-// MANGA: what goes by. Each drawing is made from a seed (its box in the board's units, its zero on the ground line), in the
+// SAKURA: what goes by. Each drawing is made from a seed (its box in the board's units, its zero on the ground line), in the
 // order a hand would: the wash, the shade, the lines. Spring is drawn apart (Brush::bloom), over the same box.
 #include <algorithm>
 #include <cmath>
 
-#include "worlds/manga/manga.hpp"
+#include "worlds/sakura/sakura.hpp"
 
-namespace manga {
+namespace sakura {
 
 namespace {
 
@@ -1168,4 +1168,4 @@ Scenery::~Scenery() {
         for (Item& i : k) { glDeleteTextures(2, i.plain.tex); glDeleteTextures(2, i.bloom.tex); }
 }
 
-} // namespace manga
+} // namespace sakura

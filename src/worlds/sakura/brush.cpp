@@ -1,14 +1,14 @@
-// MANGA: the brush and the pen. A drawing is gathered as triangles (fills, strokes, soft blots), then painted once into two
+// SAKURA: the brush and the pen. A drawing is gathered as triangles (fills, strokes, soft blots), then painted once into two
 // textures of its own: what its washes weigh, and its ink; the page lets them through or not (shaders.hpp).
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 
-#include "worlds/manga/manga.hpp"
-#include "worlds/manga/shaders.hpp"
+#include "worlds/sakura/sakura.hpp"
+#include "worlds/sakura/shaders.hpp"
 
-namespace manga {
+namespace sakura {
 
 namespace {
 float crossZ(const V2& a, const V2& b, const V2& c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); }
@@ -72,7 +72,7 @@ Pts curve(const Pts& p, int n) { return spline(p, n, false); }
 Pts ring(const Pts& p, int n) { return spline(p, n, true); }
 
 bool Brush::init() {
-    prog_ = ugl::program(manga_shaders::PAINT_VS, manga_shaders::PAINT_FS, "manga brush");
+    prog_ = ugl::program(sakura_shaders::PAINT_VS, sakura_shaders::PAINT_FS, "sakura brush");
     glGenVertexArrays(1, &vao_);
     glGenBuffers(1, &vbo_);
     glGenFramebuffers(1, &fbo_);
@@ -267,7 +267,7 @@ Drawing Brush::end() {
     }
     const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
     glDrawBuffers(2, both);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) std::fprintf(stderr, "[gl] manga brush: incomplete target\n");
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) std::fprintf(stderr, "[gl] sakura brush: incomplete target\n");
     glViewport(0, 0, w, h);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_SCISSOR_TEST);
@@ -299,4 +299,4 @@ Drawing Brush::end() {
     return d;
 }
 
-} // namespace manga
+} // namespace sakura

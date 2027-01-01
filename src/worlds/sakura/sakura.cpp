@@ -1,4 +1,4 @@
-// MANGA: a landscape in ink and wash, seen from a slow train, while the song plays.
+// SAKURA: a landscape in ink and wash, seen from a slow train, while the song plays.
 //
 // Cream paper; a sky, a far mountain, hills, water, a near bank with its trees, each going by at its own pace like a painted
 // hand scroll. What stands in them is drawn once from the run's seed as the world loads (scenery.cpp, brush.cpp), and set out
@@ -16,23 +16,23 @@
 #include <cstring>
 
 #include "layout.hpp"
-#include "worlds/manga/manga.hpp"
-#include "worlds/manga/shaders.hpp"
+#include "worlds/sakura/sakura.hpp"
+#include "worlds/sakura/shaders.hpp"
 #include "worlds/registry.hpp"
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
 
-using namespace manga;
+using namespace sakura;
 
 namespace {
 
 // Klee One SemiBold, Yuji Boku (the words', its katakana only), SIL Open Font License, see OFL-KleeOne.txt and OFL-YujiBoku.txt.
 const unsigned char FONT_KLEE[] = {
-#include "worlds/manga/KleeOne-SemiBold.ttf.inc"
+#include "worlds/sakura/KleeOne-SemiBold.ttf.inc"
 };
 const unsigned char FONT_YUJI[] = {
-#include "worlds/manga/YujiBoku-Regular.ttf.inc"
+#include "worlds/sakura/YujiBoku-Regular.ttf.inc"
 };
 
 vec3 hex(unsigned v) { return {((v >> 16) & 255) / 255.f, ((v >> 8) & 255) / 255.f, (v & 255) / 255.f}; }
@@ -45,19 +45,19 @@ int wrap(int i, int n) { const int m = i % n; return m < 0 ? m + n : m; }
 // accent; the sun or the moon (x, y in shares of the half view, its radius, how red); the pieces (I O T S Z J L).
 struct Look { const char* name; unsigned c[17]; float disc[4]; float night; unsigned piece[7]; };
 const Look LOOKS[] = {
-    {"SHONEN", {0xf7f2e6, 0x22252b, 0xb4ccd6, 0x7c8c6c, 0xa08c70, 0x607a94, 0xe6c8c4, 0xb4604c,
+    {"LAKE", {0xf7f2e6, 0x22252b, 0xb4ccd6, 0x7c8c6c, 0xa08c70, 0x607a94, 0xe6c8c4, 0xb4604c,
                 0x9ed2ee, 0x86b650, 0xc49460, 0x5592c8, 0xf68cb0, 0xe84828, 0xfaf6ec, 0x8c8878, 0xb83c34}, {0, 0, 0, 0}, 0.f,
      {0x8cc4d2, 0xeecb78, 0xb190cb, 0x9ccb8e, 0xe37f6a, 0x7088c8, 0xeda262}},
-    {"NEWSPRINT", {0xe6e2d8, 0x2a2826, 0xb2b0a6, 0x84867a, 0x94887a, 0x70767a, 0xd4c8c4, 0x8c5c50,
+    {"MIST", {0xe6e2d8, 0x2a2826, 0xb2b0a6, 0x84867a, 0x94887a, 0x70767a, 0xd4c8c4, 0x8c5c50,
                    0x98bcc8, 0x94a864, 0xb08c60, 0x6088a4, 0xe88ca4, 0xd05038, 0xf0ece2, 0x84807a, 0xa43c30}, {0, 0, 0, 0}, 0.f,
      {0x94b8c2, 0xdcc384, 0xac97bc, 0xa3bd94, 0xd08878, 0x7f8fb8, 0xdca074}},
-    {"AKA", {0xf9e9dc, 0x341418, 0xe89c84, 0x987868, 0xb07058, 0x94606c, 0xf4d4c8, 0xa83028,
+    {"SUNSET", {0xf9e9dc, 0x341418, 0xe89c84, 0x987868, 0xb07058, 0x94606c, 0xf4d4c8, 0xa83028,
              0xf8a488, 0xb89050, 0xd07848, 0xb04c68, 0xff9cac, 0xd8281c, 0xfdf4ea, 0xa07c70, 0xc02c20}, {0.72f, 0.02f, 2.3f, 1.f}, 0.f,
      {0x8cc4c8, 0xf0c870, 0xb88cc8, 0xa8c884, 0xe2705c, 0x7c8ccc, 0xf0a05c}},
-    {"YORU", {0x8ea2c4, 0x0c1226, 0x30487c, 0x3c5470, 0x4c5470, 0x2c4070, 0xa8b4d0, 0x784c68,
+    {"MOONLIGHT", {0x8ea2c4, 0x0c1226, 0x30487c, 0x3c5470, 0x4c5470, 0x2c4070, 0xa8b4d0, 0x784c68,
               0x283c80, 0x407c80, 0x7c6484, 0x2c4c98, 0xffb4d0, 0xd84c5c, 0x161e38, 0x6c80ac, 0xf0788c}, {0.70f, 0.50f, 1.5f, 0.f}, 1.f,
      {0x58bcd4, 0xe0b04c, 0xa884dc, 0x74c07c, 0xe06c64, 0x6c90e4, 0xf09850}},
-    {"AI", {0xf2f4f4, 0x10204c, 0x88a8d0, 0x5c80ac, 0x7c94b8, 0x3c5c98, 0xd8e0f0, 0x3c4c88,
+    {"INDIGO", {0xf2f4f4, 0x10204c, 0x88a8d0, 0x5c80ac, 0x7c94b8, 0x3c5c98, 0xd8e0f0, 0x3c4c88,
             0x5890dc, 0x4c90b0, 0x8c9cc8, 0x2450b0, 0xf8a8c0, 0xd05068, 0xfafbfa, 0x7c8cb0, 0xc84060}, {0, 0, 0, 0}, 0.f,
      {0x84c6e0, 0xeccc80, 0xac94dc, 0x92ceb4, 0xe4808e, 0x6484d4, 0xeca670}},
 };
@@ -76,7 +76,7 @@ std::weak_ptr<Scenery> g_painted;
 // The song
 // =====================================================================================================
 
-void MangaWorld::setSong(const SongLook& t, float seconds) {
+void SakuraWorld::setSong(const SongLook& t, float seconds) {
     int v;
     if (t.variant >= 0) v = t.variant % LOOK_COUNT;
     else {
@@ -106,7 +106,7 @@ void MangaWorld::setSong(const SongLook& t, float seconds) {
     if (!scenery_) paint();
 }
 
-void MangaWorld::setLevel(int level, float energy, float seconds, float impact) {
+void SakuraWorld::setLevel(int level, float energy, float seconds, float impact) {
     (void)energy;
     (void)impact;
     lvTo_ = (float)std::clamp(level, 0, 2);
@@ -115,7 +115,7 @@ void MangaWorld::setLevel(int level, float energy, float seconds, float impact) 
     lvRate_ = 1.2f / clampf(seconds, 0.6f, 4.f);
 }
 
-TransitionHints MangaWorld::hints() const {
+TransitionHints SakuraWorld::hints() const {
     TransitionHints h;
     const bool night = ugl::luma(cur_[WELL_C]) < 0.4f;
     h.background = ugl::toLinear(night ? lerp(cur_[SKY0], cur_[WELL_C], 0.5f) : cur_[PAPER_C]);
@@ -130,7 +130,7 @@ TransitionHints MangaWorld::hints() const {
 // The landscape
 // =====================================================================================================
 
-int MangaWorld::theme(float way) const {
+int SakuraWorld::theme(float way) const {
     const int k = (int)std::floor(way / THEME_W + 0.5f);
     // (each round of the themes in an order of its own, never twice the same in a row)
     const int round = (int)std::floor((float)k / (float)THEMES), i = wrap(k, THEMES);
@@ -142,7 +142,7 @@ int MangaWorld::theme(float way) const {
 
 // A drawing on the page, its zero at (x, y). far: how much air before it; mirror: its reflection under y; bloom: how far
 // it has come into blossom.
-void MangaWorld::put(const Drawing& d, float x, float y, float k, float far, float mirror, float bloom) {
+void SakuraWorld::put(const Drawing& d, float x, float y, float k, float far, float mirror, float bloom) {
     if (!d.tex[0]) return;
     V2 a = px(x + d.x0 * k, y + d.y0 * k), b = px(x + d.x1 * k, y + d.y1 * k);
     if (mirror > 0.f) { a.y = px(0, y - d.y0 * k).y; b.y = px(0, y - d.y1 * k * 0.72f).y; }
@@ -158,7 +158,7 @@ void MangaWorld::put(const Drawing& d, float x, float y, float k, float far, flo
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
-void MangaWorld::landscape(const Frame& f, GLuint fbo) {
+void SakuraWorld::landscape(const Frame& f, GLuint fbo) {
     (void)f;
     const bool tall = layout::compact;
     const float W = viewH_.x, top = viewC_.y + viewH_.y, low = viewC_.y - viewH_.y;
@@ -208,7 +208,7 @@ void MangaWorld::landscape(const Frame& f, GLuint fbo) {
     ugl::set3f(sceneProg_, "uRed", of(5));
     const Scenery& s = *scenery_;
     // (a test hook: one drawing alone, "kind index spring")
-    static const char* sheet = std::getenv("REFALL_MANGA_SHEET");
+    static const char* sheet = std::getenv("REFALL_SAKURA_SHEET");
     if (sheet) {
         int k = 0, i = 0, pink = 0;
         float z = 1.f;
@@ -308,7 +308,7 @@ void MangaWorld::landscape(const Frame& f, GLuint fbo) {
 }
 
 // The petals of the drop, the snow of the slow motion, all behind the well.
-void MangaWorld::leave(const Frame& f) {
+void SakuraWorld::leave(const Frame& f) {
     (void)f;
     const float W = viewH_.x + 2.f, H = viewH_.y + 1.5f;
     auto turnRound = [](float x) { return x - std::floor(x); };
@@ -364,7 +364,7 @@ float extent(const std::vector<int>& c) { float l = 0.f; for (int p : c) l += ad
 } // namespace
 
 // rows: 1 to 4 cleared at once.
-void MangaWorld::say(int rows) {
+void SakuraWorld::say(int rows) {
     std::vector<int> can;
     for (int i = 0; i < SAYS; i++) if ((SAID[i].rows == std::min(rows, 4) || (SAID[i].rows == 5 && rows <= 2 && bloom_ > 0.5f)) && i != lastWord_) can.push_back(i);
     if (can.empty()) return;
@@ -407,7 +407,7 @@ void MangaWorld::say(int rows) {
     word_ = next;
 }
 
-void MangaWorld::drawWord(Word& w, float dt) {
+void SakuraWorld::drawWord(Word& w, float dt) {
     if (!w.text) return;
     w.t += dt;
     const std::vector<int> c = points(w.text);
@@ -449,7 +449,7 @@ void MangaWorld::drawWord(Word& w, float dt) {
     }
 }
 
-void MangaWorld::letters() {
+void SakuraWorld::letters() {
     stbtt_fontinfo font;
     const int AW = 1024, AH = 1024, PAD = 14;
     static std::vector<unsigned char> atlas; // (worked out once: a tenth of a second)
@@ -492,7 +492,7 @@ void MangaWorld::letters() {
 // The page and the game
 // =====================================================================================================
 
-void MangaWorld::quad(const V2* q, const float* uv, const vec3& c, float a, int kind, float p0, float p1, float p2, float p3) {
+void SakuraWorld::quad(const V2* q, const float* uv, const vec3& c, float a, int kind, float p0, float p1, float p2, float p3) {
     static const int I[6] = {0, 1, 2, 0, 2, 3};
     auto byte = [](float x) { return (uint8_t)(saturate(x) * 255.f + 0.5f); };
     Vert t{0, 0, 0, 0, {p0, p1, p2, p3}, {byte(c.x), byte(c.y), byte(c.z), byte(a)}, (float)kind};
@@ -502,13 +502,13 @@ void MangaWorld::quad(const V2* q, const float* uv, const vec3& c, float a, int 
         verts_.push_back(t);
     }
 }
-void MangaWorld::rect(float x0, float y0, float x1, float y1, const vec3& c, float a, int kind) {
+void SakuraWorld::rect(float x0, float y0, float x1, float y1, const vec3& c, float a, int kind) {
     const V2 q[4] = {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
     quad(q, nullptr, c, a, kind);
 }
 
 // A line ruled by pen, its width breathing a little.
-void MangaWorld::rule(const V2& a, const V2& b, float w, uint64_t seed, float a0, const vec3& c) {
+void SakuraWorld::rule(const V2& a, const V2& b, float w, uint64_t seed, float a0, const vec3& c) {
     const V2 d = b - a;
     const float l = len(d);
     if (l < 1.f) return;
@@ -525,7 +525,7 @@ void MangaWorld::rule(const V2& a, const V2& b, float w, uint64_t seed, float a0
     }
 }
 
-void MangaWorld::card(float x0, float y0, float x1, float y1, float a, uint64_t seed) {
+void SakuraWorld::card(float x0, float y0, float x1, float y1, float a, uint64_t seed) {
     const V2 p = px(x0, y1), q = px(x1, y0);
     rect(std::round(p.x), std::round(p.y), std::round(q.x), std::round(q.y), cur_[WELL_C], a, PAPER);
     const vec3 ink = night_ > 0.5f ? cur_[PAPER_C] : cur_[INK_C];
@@ -537,7 +537,7 @@ void MangaWorld::card(float x0, float y0, float x1, float y1, float a, uint64_t 
 }
 
 // The sheets the game lies on: the well in its two rules, a card a piece, one for the score.
-void MangaWorld::page(const Frame& f) {
+void SakuraWorld::page(const Frame& f) {
     using namespace layout;
     // the section's caption, in the grass: a slip of paper under it
     if (f.hudBoxes && f.hudBoxes->size() == f.hud.size() && bridge_.amount < 0.5f) {
@@ -581,26 +581,26 @@ void MangaWorld::page(const Frame& f) {
     rule({x0 - m, y1 + m + o}, {x0 - m, y0 - m - o}, 1.7f, 0xE7, 0.95f, ink);
 }
 
-vec3 MangaWorld::pieceInk(int type, float k) const {
+vec3 SakuraWorld::pieceInk(int type, float k) const {
     const vec3 own = cur_[PIECE + std::clamp(type, 0, 6)];
     return k > 0.f ? ugl::toSrgb(blockColor(ugl::toLinear(own), type, k)) : own;
 }
 
 // A cell, in pixels. drop: how far it has gone to its color in the drop: the new pigment let into the old (shaders.hpp).
-void MangaWorld::cell(float l, float t, float r, float b, int type, float drop, float a, int seed, float wipe) {
+void SakuraWorld::cell(float l, float t, float r, float b, int type, float drop, float a, int seed, float wipe) {
     if (a <= 0.002f) return;
     const float turn = dropturn::of(dropBlocks_, std::clamp(type, 0, 6), drop);
     const V2 q[4] = {{l, t}, {r, t}, {r, b}, {l, b}};
     static const float uv[8] = {0, 0, 1, 0, 1, 1, 0, 1};
     quad(q, uv, pieceInk(type, drop), a, BLOCK, r - l, (float)(seed % 97), turn, wipe);
 }
-void MangaWorld::cellAt(float x, float y, int type, float drop, float a, int seed, float wipe) {
+void SakuraWorld::cellAt(float x, float y, int type, float drop, float a, int seed, float wipe) {
     const vec3 p = layout::cellPos(x, y);
     const V2 q0 = px(p.x - 0.5f, p.y + 0.5f), q1 = px(p.x + 0.5f, p.y - 0.5f);
     cell(std::round(q0.x), std::round(q0.y), std::round(q1.x), std::round(q1.y), type, drop, a, seed, wipe);
 }
 
-void MangaWorld::preview(const Game& g, int type, const vec3& c, float scale, float a) {
+void SakuraWorld::preview(const Game& g, int type, const vec3& c, float scale, float a) {
     if (type < 0) return;
     Piece p{type, 0, 0, 0};
     int cells[4][2];
@@ -619,7 +619,7 @@ void MangaWorld::preview(const Game& g, int type, const vec3& c, float scale, fl
     }
 }
 
-void MangaWorld::board(const Game& g) {
+void SakuraWorld::board(const Game& g) {
     const float br = ease(bridge_.amount);
     const vec3 ink = lerp(night_ > 0.5f ? cur_[PAPER_C] : cur_[INK_C], ugl::toSrgb(bridge_.ink), br);
     auto seedOf = [](int type, int x) { return type * 13 + x * 5; };
@@ -675,7 +675,7 @@ void MangaWorld::board(const Game& g) {
     for (int i = 0; i < 3; i++) preview(g, g.next(i), layout::nextCenter(i), layout::previewScale(i), 1.f);
 }
 
-void MangaWorld::onEvent(const GameEvent& ev, const Game& game) {
+void SakuraWorld::onEvent(const GameEvent& ev, const Game& game) {
     (void)game;
     if (ev.type == GameEvent::Clear) {
         std::vector<int> rows;
@@ -692,7 +692,7 @@ void MangaWorld::onEvent(const GameEvent& ev, const Game& game) {
     }
 }
 
-HudInk MangaWorld::hudInk(const HudText& h) {
+HudInk SakuraWorld::hudInk(const HudText& h) {
     (void)h;
     HudInk i;
     const bool night = night_ > 0.5f;
@@ -702,7 +702,7 @@ HudInk MangaWorld::hudInk(const HudText& h) {
     return i;
 }
 
-void MangaWorld::hudLine(const HudText& h, text::Line& out) {
+void SakuraWorld::hudLine(const HudText& h, text::Line& out) {
     text::Font* klee = text::font(FONT_KLEE);
     const float base = h.scale * 12.f;
     float size = 0.95f, track = 0.02f, a = h.alpha;
@@ -730,7 +730,7 @@ void MangaWorld::hudLine(const HudText& h, text::Line& out) {
 // Frame
 // =====================================================================================================
 
-void MangaWorld::render(const Frame& f, GLuint fbo) {
+void SakuraWorld::render(const Frame& f, GLuint fbo) {
     const Game& game = f.game;
     const MusicState& music = f.music;
     const float dt = f.dt;
@@ -800,7 +800,7 @@ void MangaWorld::render(const Frame& f, GLuint fbo) {
     glDisable(GL_BLEND);
 }
 
-void MangaWorld::flush() {
+void SakuraWorld::flush() {
     if (verts_.empty()) return;
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -860,10 +860,10 @@ static GLuint makeGrain() {
     return id;
 }
 
-bool MangaWorld::init(int width, int height) {
-    sceneProg_ = ugl::program(manga_shaders::SCENE_VS, manga_shaders::SCENE_FS, "manga scene");
-    skyProg_ = ugl::program(ugl::FULLSCREEN_VS, manga_shaders::SKY_FS, "manga sky");
-    pageProg_ = ugl::program(manga_shaders::PAGE_VS, manga_shaders::PAGE_FS, "manga page");
+bool SakuraWorld::init(int width, int height) {
+    sceneProg_ = ugl::program(sakura_shaders::SCENE_VS, sakura_shaders::SCENE_FS, "sakura scene");
+    skyProg_ = ugl::program(ugl::FULLSCREEN_VS, sakura_shaders::SKY_FS, "sakura sky");
+    pageProg_ = ugl::program(sakura_shaders::PAGE_VS, sakura_shaders::PAGE_FS, "sakura page");
     glActiveTexture(GL_TEXTURE0);
     grain_ = makeGrain();
     letters();
@@ -894,7 +894,7 @@ bool MangaWorld::init(int width, int height) {
     return glGetError() == GL_NO_ERROR;
 }
 
-void MangaWorld::resize(int width, int height) {
+void SakuraWorld::resize(int width, int height) {
     width_ = std::max(1, width);
     height_ = std::max(1, height);
     const layout::Camera cam = layout::camera(width_, height_);
@@ -907,7 +907,7 @@ void MangaWorld::resize(int width, int height) {
 }
 
 // The drawings, for this size of screen; painted again only if it changed a lot.
-void MangaWorld::paint() {
+void SakuraWorld::paint() {
     const float want = clampf(unit_ * (gfx::light() ? 0.75f : 1.f) * (layout::compact ? 0.8f : 1.f), 8.f, 72.f);
     auto fits = [&] { return scenery_ && std::fabs(scenery_->ppu / want - 1.f) < 0.2f; };
     if (fits()) return;
@@ -918,7 +918,7 @@ void MangaWorld::paint() {
     g_painted = scenery_;
 }
 
-MangaWorld::~MangaWorld() {
+SakuraWorld::~SakuraWorld() {
     for (GLuint p : {sceneProg_, skyProg_, pageProg_}) glDeleteProgram(p);
     for (GLuint v : {quadVao_, vao_}) glDeleteVertexArrays(1, &v);
     for (GLuint b : {quadVbo_, vbo_}) glDeleteBuffers(1, &b);
@@ -929,16 +929,17 @@ MangaWorld::~MangaWorld() {
 // Registry
 // =====================================================================================================
 
-const WorldEntry& world_manga() {
+const WorldEntry& world_sakura() {
     static const WorldEntry e{
-        "MANGA", "a landscape in ink and wash that scrolls by like a painted hand scroll: lakes, hills, pines, a gate in the water; the drop is the cherry trees' season, and a cleared row letters a word of the mangas in the scenery",
-        [] { return std::unique_ptr<World>(new MangaWorld()); },
+        "SAKURA", "a landscape in ink and wash that scrolls by like a painted hand scroll: lakes, hills, pines, a gate in the water; the drop is the cherry trees' season, and a cleared row letters a word of the mangas in the scenery",
+        [] { return std::unique_ptr<World>(new SakuraWorld()); },
         // Quiet, then in full bloom: it suits songs with room in them and clear drops best.
         [](const SongLook& l) { return 0.8f + 0.25f * l.dynamics + 0.1f * l.airWeight; },
         [] {
             std::vector<std::string> v;
             for (const Look& x : LOOKS) v.push_back(x.name);
             return v;
-        }()};
+        }(),
+        false, {{"SHONEN", 0}, {"NEWSPRINT", 1}, {"AKA", 2}, {"YORU", 3}, {"AI", 4}}, false, {"MANGA"}};
     return e;
 }

@@ -75,7 +75,7 @@ reach the shader with the block. **C**: more to do.
 | VECTOR, SUMI, MARBLES, SHADOW, PRISM | B | `uniform vec3 [7]` read by type in the shader (SHADOW: light, glass and model; PRISM: two arrays more for its light) | type; SUMI's drops a color |
 | SONAR | B | an array of seven kept on the CPU, points given their color | a color |
 | ORIGAMI | B | paper by type, drawn with patterns | type |
-| POLAR NIGHT, MANGA, CITY, CRYSTAL CAVE, PIXEL, RISOGRAPH, NEON | done | how the change comes: new ice from the faces, a blot of the new pigment, a room dark for an instant, facet after facet, pixel after pixel, printed again, pigment let into the wash | type |
+| POLAR NIGHT, SAKURA, CITY, CRYSTAL CAVE, PIXEL, RISOGRAPH, NEON | done | how the change comes: new ice from the faces, a blot of the new pigment, a room dark for an instant, facet after facet, pixel after pixel, printed again, pigment let into the wash | type |
 | LIMBO, HEAT, LASER SHOW, MIRROR, MARBLES, GARDEN, DIORAMA, RECYCLE, SMOKE, WHITE ROOM | none | validated with their own colors through the drop: nothing to do (they are in the rows above for what they are) | |
 
 Shared by many: the palette entry (`pal_.piece[clamp(type)]`) in the worlds marked A: the same four edits. The palette may be eased from

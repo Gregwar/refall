@@ -1,5 +1,5 @@
 #pragma once
-// MANGA: a landscape in ink and wash that scrolls by like a painted hand scroll (see manga.cpp).
+// SAKURA: a landscape in ink and wash that scrolls by like a painted hand scroll (see sakura.cpp).
 #include <memory>
 #include <string>
 #include <vector>
@@ -7,7 +7,7 @@
 #include "ugl.hpp"
 #include "world.hpp"
 
-namespace manga {
+namespace sakura {
 
 struct V2 {
     float x = 0, y = 0;
@@ -102,11 +102,11 @@ struct Scenery {
     ~Scenery();
 };
 
-} // namespace manga
+} // namespace sakura
 
-class MangaWorld : public World {
+class SakuraWorld : public World {
 public:
-    ~MangaWorld() override;
+    ~SakuraWorld() override;
     bool init(int width, int height) override;
     void resize(int width, int height) override;
     void setSong(const SongLook& look, float seconds) override;
@@ -127,12 +127,12 @@ public:
     void hudLine(const HudText& h, text::Line& out) override;
 
 private:
-    using V2 = manga::V2;
+    using V2 = sakura::V2;
     // ---------------------------------------------------------------- the landscape
-    std::shared_ptr<manga::Scenery> scenery_;
+    std::shared_ptr<sakura::Scenery> scenery_;
     void paint();
     void landscape(const Frame& f, GLuint fbo);
-    void put(const manga::Drawing& d, float x, float y, float scale, float far, float mirror = 0.f, float bloom = -1.f);
+    void put(const sakura::Drawing& d, float x, float y, float scale, float far, float mirror = 0.f, float bloom = -1.f);
     void sky();
     void leave(const Frame& f); // petals, flakes
     GLuint sceneProg_ = 0, skyProg_ = 0, pageProg_ = 0, quadVao_ = 0, quadVbo_ = 0, grain_ = 0;
@@ -164,7 +164,7 @@ private:
     void letters();
     struct Word { const char* text = nullptr; float x = 0, y = 0, size = 1, slant = 0, t = 0, hold = 1; bool upright = true, hurry = false; int rows = 1; float gone = 0; } word_, old_; // (the one before, leaving)
     int lastWord_ = -1, lastSpot_ = -1;
-    manga::Dice dice_{7};
+    sakura::Dice dice_{7};
     std::vector<vec4> taken_; // (pixels) where the HUD's letters stand
     void say(int rows);
     void drawWord(Word& w, float dt);

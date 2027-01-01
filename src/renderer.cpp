@@ -1420,7 +1420,7 @@ bool Renderer::captureLine(const Frame& f, const HudText& line, bool fromBottom,
         // coverage: how much each pixel differs, against the lettering's core (its strongest differences), with a
         // firm threshold: a soft glow or halo around the letters (the world's style over its scene, a blob on
         // black) is left out, the letters' own edges kept. Only a move toward the ink counts: a halo or a plate
-        // lifting a line of the scene into the paper's color (MANGA's panel borders) is not the lettering.
+        // lifting a line of the scene into the paper's color (a panel's borders) is not the lettering.
         std::vector<float> strong;
         for (float v : d)
             if (v > 0.15f * dMax) strong.push_back(v);

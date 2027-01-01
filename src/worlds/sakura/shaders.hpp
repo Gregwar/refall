@@ -1,8 +1,8 @@
 #pragma once
 #include "dropturn.hpp"
-// MANGA's shaders: a drawing painted once (PAINT), a drawing on the page (SCENE), the sky and the water (SKY), the sheets,
+// SAKURA's shaders: a drawing painted once (PAINT), a drawing on the page (SCENE), the sky and the water (SKY), the sheets,
 // the blocks, the petals and the words (PAGE).
-namespace manga_shaders {
+namespace sakura_shaders {
 
 inline const char* PAINT_VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
@@ -205,7 +205,7 @@ void main() {
 }
 )";
 
-// (the kinds as MangaWorld::Kind)
+// (the kinds as SakuraWorld::Kind)
 inline const char* PAGE_FS = R"(#version 330 core
 in vec2 vUv;
 in vec2 vPx;
@@ -287,4 +287,4 @@ void main() {
 }
 )";
 
-} // namespace manga_shaders
+} // namespace sakura_shaders

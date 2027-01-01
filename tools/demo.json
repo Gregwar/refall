@@ -90,7 +90,7 @@
     // the drop
     {"id": "drop", "end": "drop:1 + 26bars",
      "grid": "bar",
-     "shots": [{"u": "manga"}, {"u": "forest"}, {"u": "neon"}, {"u": "laser"}, {"u": "limbo"}, {"u": "ruins:MAYA"}, {"u": "brutalist"}]},
+     "shots": [{"u": "sakura"}, {"u": "forest"}, {"u": "neon"}, {"u": "laser"}, {"u": "limbo"}, {"u": "ruins:MAYA"}, {"u": "brutalist"}]},
 
     {"id": "build", "end": "drop:2",
      "card": {"text": "Build things", "bars": 2, "enabled": false},

@@ -64,6 +64,9 @@ int find(const std::string& name) {
     };
     for (int i = 0; i < count() && i < (int)(sizeof(ids) / sizeof(ids[0])); i++)
         if (n == upper(ids[i])) return i;
+    for (int i = 0; i < count(); i++) // or by a name it had
+        for (const std::string& f : entry(i).formerNames)
+            if (n == f) return i;
     // a name of several words can be given by its first one ("polar" for POLAR NIGHT)
     for (int i = 0; i < count(); i++) {
         const std::string e = entry(i).name;
@@ -71,6 +74,20 @@ int find(const std::string& name) {
         if (sp != std::string::npos && n == e.substr(0, sp)) return i;
     }
     return -1;
+}
+
+std::string present(const std::string& kept) {
+    const size_t colon = kept.find(':');
+    std::string w = kept.substr(0, colon), v = colon == std::string::npos ? "" : kept.substr(colon + 1);
+    for (int i = 0; i < count(); i++) {
+        const WorldEntry& e = entry(i);
+        for (const std::string& f : e.formerNames)
+            if (upper(w) == f) w = id(i);
+        if (w != id(i)) continue;
+        for (const auto& fv : e.formerVariants)
+            if (v == fv.first && fv.second < (int)e.variants.size()) { v = e.variants[(size_t)fv.second]; break; }
+    }
+    return colon == std::string::npos ? w : w + ":" + v;
 }
 
 int parse(const std::string& spec, int* variant) {

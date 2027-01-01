@@ -473,7 +473,7 @@ Col MenuLook::worldCol(const std::string& name) {
     static const std::unordered_map<std::string, uint32_t> C = {
         {"PRISM", 0x8f7bff}, {"WATERCOLOR", 0xffb45e}, {"TOPOGRAPHY", 0x2f7fe0}, {"ORIGAMI", 0x3cc7a0}, {"SMOKE", 0xd8bf94}, {"NOTEPAD", 0x7ec8ff},
         {"LIGHTSOURCE", 0xff8a3c}, {"FRACTAL", 0xf0d770}, {"GARDEN", 0x4fd06a}, {"BRICKS", 0xff6a5a}, {"WHITE ROOM", 0x3fd6e6}, {"RISOGRAPH", 0xff7fb8},
-        {"CITY", 0x3d6dff}, {"MANGA", 0xe8ecf5}, {"PINK VIBE", 0xff4fa3}, {"MIRROR", 0xb06bff}, {"ORBITAL STATION", 0xe8803c}, {"LIBRARY", 0x5ad0c0},
+        {"CITY", 0x3d6dff}, {"SAKURA", 0xff9cc0}, {"PINK VIBE", 0xff4fa3}, {"MIRROR", 0xb06bff}, {"ORBITAL STATION", 0xe8803c}, {"LIBRARY", 0x5ad0c0},
         {"NEON", 0xff3b2f}, {"POLAR NIGHT", 0x4df0a8}, {"ISLANDS", 0x2cc3f0}, {"SUMI", 0xe2573f}, {"FLUO", 0x9dff3a}, {"BRUTALIST", 0xd0905e},
         {"MEGACITY", 0xff2fa0}, {"PIXEL", 0x6fb8ff}, {"RUINS", 0x86bf6c}, {"RAINY WINDOW", 0x6a86e8}, {"LIMBO", 0xd5d8de}, {"GLACIER", 0x2fe0c0},
         {"DIORAMA", 0x5a74ff}, {"BIOME", 0x38c070}, {"ABYSS", 0x8a3cff}, {"DOCKS", 0xff5c6e}, {"HEAT", 0xff6a1a}, {"LASER SHOW", 0x23e07a},

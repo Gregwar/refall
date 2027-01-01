@@ -20,6 +20,7 @@ struct WorldEntry {
     // a campaign or a --world naming one still works)
     std::vector<std::pair<std::string, int>> formerVariants = {};
     bool leads = false;    // the first of free play's worlds in the menu, whatever its place in registry.def
+    std::vector<std::string> formerNames = {}; // the world renamed: what it was called (upper case), still understood
 };
 
 namespace worlds {
@@ -28,6 +29,8 @@ int count();
 const WorldEntry& entry(int i);
 // Index of a world by name (any case), -1 if unknown.
 int find(const std::string& name);
+// A kept "id" or "id:VARIANT" as it is called today (a world or a variant renamed since); as it is when unknown.
+std::string present(const std::string& kept);
 // "NAME" or "NAME:VARIANT" (a variant name, any case, or its index): the index (-1 if unknown) and the variant
 // (-1 if none or unknown).
 int parse(const std::string& spec, int* variant);
