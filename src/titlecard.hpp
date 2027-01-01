@@ -10,7 +10,7 @@
 
 class TitleCard {
 public:
-    enum Face { SERIF_ITALIC, SANS };
+    enum Face { SERIF_ITALIC, SANS, MONO, FACES };
     struct Line {
         std::string text;
         Face face = SANS;
@@ -23,6 +23,7 @@ public:
 
     ~TitleCard();
     bool init();
+    bool initMono(); // (instead: MONO alone, the stats' letters)
     float width(const Line& l) const; // pixels
     // Draws the lines over the bound framebuffer (premultiplied blending), in `ink` on a soft `halo` (sRGB).
     void draw(const Line* lines, int n, int screenW, int screenH, const vec3& ink, const vec3& halo);
@@ -35,7 +36,8 @@ private:
         float px = 64.f, capH = 40.f;
         Glyph g[96] = {};
     };
-    Font fonts_[2];
+    Font fonts_[FACES];
     GLuint prog_ = 0, vao_ = 0, vbo_ = 0;
+    void setup();
     bool build(Font& f, const unsigned char* ttf);
 };

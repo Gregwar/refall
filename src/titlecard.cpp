@@ -19,6 +19,10 @@ const unsigned char SERIF_TTF[] = {
 const unsigned char SANS_TTF[] = {
 #include "worlds/host/TenorSans-Regular.ttf.inc"
 };
+// Noto Sans Mono (a subset), SIL Open Font License, see src/worlds/heat/OFL-NotoSansMono.txt.
+const unsigned char MONO_TTF[] = {
+#include "worlds/heat/NotoSansMono-Regular.ttf.inc"
+};
 
 const char* VS = R"(#version 330 core
 layout(location = 0) in vec2 aPos;
@@ -62,7 +66,7 @@ TitleCard::~TitleCard() {
     if (vbo_) glDeleteBuffers(1, &vbo_);
 }
 
-bool TitleCard::init() {
+void TitleCard::setup() {
     prog_ = ugl::program(VS, FS, "title card");
     glGenVertexArrays(1, &vao_);
     glGenBuffers(1, &vbo_);
@@ -75,7 +79,16 @@ bool TitleCard::init() {
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(4 * sizeof(float)));
     glBindVertexArray(0);
+}
+
+bool TitleCard::init() {
+    setup();
     return build(fonts_[SERIF_ITALIC], SERIF_TTF) && build(fonts_[SANS], SANS_TTF);
+}
+
+bool TitleCard::initMono() {
+    setup();
+    return build(fonts_[MONO], MONO_TTF);
 }
 
 // A signed distance field atlas of printable ASCII, large enough to stay sharp at the card's big size.

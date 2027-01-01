@@ -559,15 +559,15 @@ private:
         if (statsN_++ > 0 && since >= 500.0) {
             const int n = statsN_ - 1;
             char a[96], b[96], c[96];
-            std::snprintf(a, sizeof a, "%.0f FPS   WORST %.1f MS", 1000.0 * n / since, statsWorst_);
-            if (framePace_.gpu() > 0) std::snprintf(b, sizeof b, "CPU %.1f MS   GPU %.1f MS", statsCpu_ / n, framePace_.gpu());
-            else std::snprintf(b, sizeof b, "CPU %.1f MS", statsCpu_ / n);
+            std::snprintf(a, sizeof a, "fps %5.0f     max %5.1f ms", 1000.0 * n / since, statsWorst_);
+            if (framePace_.gpu() > 0) std::snprintf(b, sizeof b, "cpu %5.1f ms  gpu %5.1f ms", statsCpu_ / n, framePace_.gpu());
+            else std::snprintf(b, sizeof b, "cpu %5.1f ms", statsCpu_ / n);
             const float scene = menuUp() ? 1.f : R_.share() * (R_.scalableScene() ? R_.sceneScale() : 1.f);
-            if (scene < 0.995f) std::snprintf(c, sizeof c, "%d X %d   SCENE %.0f%%", w, h, 100.f * scene);
-            else std::snprintf(c, sizeof c, "%d X %d", w, h);
+            if (scene < 0.995f) std::snprintf(c, sizeof c, "%dx%d  scene %.0f%%", w, h, 100.f * scene);
+            else std::snprintf(c, sizeof c, "%dx%d", w, h);
             statsText_ = {a, b, c};
 #ifdef REFALL_XBOX
-            if (rate_ != Menu::RATE_60) statsText_.push_back(rate_ == Menu::RATE_FREE ? "UNLOCKED" : light120_ ? "AT 120" : "AT 60: TOO HEAVY FOR 120");
+            if (rate_ != Menu::RATE_60) statsText_.push_back(rate_ == Menu::RATE_FREE ? "unlocked" : light120_ ? "at 120 Hz" : "at 60: too heavy for 120");
 #endif
             statsN_ = 1;
             statsSince_ = now;
@@ -576,16 +576,16 @@ private:
         }
         if (statsText_.empty()) return;
         static TitleCard card;
-        static const bool ok = card.init();
+        static const bool ok = card.initMono();
         if (!ok) return;
         const float cap = std::max(0.014f * (float)std::min(w, h), 7.f), step = 2.1f * cap, pad = 1.1f * cap;
         std::vector<TitleCard::Line> lines;
-        float wide = 16.f * cap; // (never narrower: the box still while its figures change)
+        float wide = 0.f;
         for (const std::string& t : statsText_) {
             TitleCard::Line l;
             l.text = t;
             l.cap = cap;
-            l.track = 0.12f;
+            l.face = TitleCard::MONO;
             l.alpha = 1.f;
             wide = std::max(wide, card.width(l));
             lines.push_back(l);
