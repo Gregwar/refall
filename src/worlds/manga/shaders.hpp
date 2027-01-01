@@ -1,252 +1,280 @@
 #pragma once
-// MANGA: the pen's strokes, their colors in one picture, their ink and tones in another, and the page made of both.
+#include "dropturn.hpp"
+// MANGA's shaders: a drawing painted once (PAINT), a drawing on the page (SCENE), the sky and the water (SKY), the sheets,
+// the blocks, the petals and the words (PAGE).
 namespace manga_shaders {
 
-inline const char* VS = R"(#version 330 core
-layout(location = 0) in vec2 aPos;   // pixels
+inline const char* PAINT_VS = R"(#version 330 core
+layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec2 aUv;
-layout(location = 2) in vec4 aP;
-layout(location = 3) in vec4 aA;     // its color
-layout(location = 4) in vec4 aB;     // tone, ink, the panel's slot + 1, kind
-layout(location = 5) in vec2 aNext;  // (a monster) where its next pose has it
-uniform vec2 uRes;
-uniform float uMix;
+layout(location = 2) in vec2 aP;
+layout(location = 3) in vec4 aA;
+layout(location = 4) in vec4 aB;
+uniform vec4 uBox;
 out vec2 vUv;
-out vec4 vP;
+out vec2 vAt;
+out vec2 vP;
 out vec4 vA;
-out vec2 vB;
-flat out vec2 vK;
+out vec4 vB;
 void main() {
     vUv = aUv;
     vP = aP;
     vA = aA;
-    vB = aB.xy;
-    vK = floor(aB.zw * 255.0 + 0.5);
-    vec2 p = uMix > 0.0 ? mix(aPos, aNext, uMix) : aPos;
-    gl_Position = vec4(p.x / uRes.x * 2.0 - 1.0, 1.0 - p.y / uRes.y * 2.0, 0.0, 1.0);
+    vB = aB;
+    vAt = aPos;
+    gl_Position = vec4((aPos - uBox.xy) / (uBox.zw - uBox.xy) * 2.0 - 1.0, 0.0, 1.0);
 }
 )";
 
-inline const char* FS = R"(#version 330 core
+// aA: green, earth, blue, strength; aB: ink, rose, red, cover. Kinds, in vP.y: < 0 a fill, 0..: a stroke (its softness in
+// pixels), 100..: a blob (its softness, tenths).
+inline const char* PAINT_FS = R"(#version 330 core
 in vec2 vUv;
-in vec4 vP;
+in vec2 vAt;
+in vec2 vP;
 in vec4 vA;
-in vec2 vB;
-flat in vec2 vK;
-layout(location = 0) out vec4 frag;  // the colors
-layout(location = 1) out vec4 frag1; // the ink (r), the tones (g), how far its panel has come (b)
-uniform int uPass;       // 0 the page's two pictures, 2 the colors straight
-uniform vec2 uRes;
-uniform float uUnit;
-uniform float uTime;
-uniform float uFine;     // 0: the clouds' grain left out
-uniform vec3 uClip[52];
-uniform float uStage[13];
-uniform vec3 uWave;      // the spread's color running out from its panel: its center, its radius (pixels)
-uniform vec3 uSky[8];    // the day's, the evening's, top to horizon
-uniform vec3 uCloud[3];  // lit, middle, shade
-uniform sampler2D uFont;
-uniform vec4 uBridge;    // the way in and out: the ink the blocks go to, how far
-uniform vec3 uFrom[7];      // the seven colors a change leaves (the drop's hit, its end)
-uniform vec3 uLine, uSheet; // the blocks' ink, what their light goes to
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+in vec4 vB;
+layout(location = 0) out vec4 o0;
+layout(location = 1) out vec4 o1;
+uniform float uPpu;
+uniform vec2 uSeed;
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-#ifdef LATTICE // (its hashes baked: one fetch instead of four sines, up to 80 a pixel for a cloud's puff)
-    vec4 h = corners(i);
-    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
-#endif
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-float fbm(vec2 p) { return noise(p) * 0.5 + noise(p * 2.03 + 7.1) * 0.27 + noise(p * 4.1 + 3.7) * 0.15 + noise(p * 8.3) * 0.08; }
-vec3 four(int o, float y) {
-    return y < 0.4 ? mix(uSky[o], uSky[o + 1], y / 0.4) : y < 0.75 ? mix(uSky[o + 1], uSky[o + 2], (y - 0.4) / 0.35) : mix(uSky[o + 2], uSky[o + 3], (y - 0.75) / 0.25);
-}
-
-// A block, as a cel: its color in two flat values cut by one hard slant, a light let in along its top and left, a thin one
-// back in the shade, its corners rounded, one line of ink; where two pieces touch each draws half of that line. vUv in
-// cells from the piece's top left; P = its neighbors' bits (its own, 256 * another's or the well's; sides, then corners:
-// left right top foot), its type (and how far it has gone to its new color: printed over the old one in growing dots, from its
-// upper left), its size in cells.
-vec4 block(vec3 base) {
-    float type = floor(vP.y), turn = fract(vP.y) / 0.98;
-    if (turn > 0.0) {
-        vec2 g = mat2(0.7071, 0.7071, -0.7071, 0.7071) * vUv * 5.0, o = fract(g) - 0.5;
-        float r = clamp(turn * 1.8 - 0.8 * dot(vUv / vP.zw, vec2(0.5)), 0.0, 1.0) * 0.78, soft = length(vec2(dFdx(g.x), dFdy(g.x)));
-        base = mix(uFrom[int(type)], base, smoothstep(soft, -soft, length(o) - r + soft) * step(0.001, r));
-    }
-    int bits = int(vP.x + 0.5), m = bits % 256, t = bits / 256;
-    vec2 q = vUv, size = vP.zw, f = fract(q);
-    float aa = 0.5 * length(vec2(dFdx(vUv.x), dFdy(vUv.y))), w = max(0.062, 1.7 * aa), h = 0.5 * w;
-    vec4 e = vec4(f.x, 1.0 - f.x, f.y, 1.0 - f.y);
-    bvec4 own = bvec4((m & 1) != 0, (m & 2) != 0, (m & 4) != 0, (m & 8) != 0);
-    e += vec4((t & 1) != 0 ? h : 0.0, (t & 2) != 0 ? h : 0.0, (t & 4) != 0 ? h : 0.0, (t & 8) != 0 ? h : 0.0) + 9.0 * vec4(own);
-    // how far inside the piece's outline
-    const float R = 0.20;
-    vec2 n = vec2(min(e.x, e.y), min(e.z, e.w));
-    float d = n.x < R && n.y < R ? R - length(R - n) : min(n.x, n.y);
-    if (own.x && own.z && (m & 16) == 0) d = min(d, length(f) + ((t & 16) != 0 ? h : 0.0));
-    if (own.y && own.z && (m & 32) == 0) d = min(d, length(f - vec2(1, 0)) + ((t & 32) != 0 ? h : 0.0));
-    if (own.x && own.w && (m & 64) == 0) d = min(d, length(f - vec2(0, 1)) + ((t & 64) != 0 ? h : 0.0));
-    if (own.y && own.w && (m & 128) == 0) d = min(d, length(f - vec2(1, 1)) + ((t & 128) != 0 ? h : 0.0));
-    // (a rounded corner leaves the paper, or ink against another piece)
-    float a = ((e.x < e.y ? t & 1 : t & 2) | (e.z < e.w ? t & 4 : t & 8)) != 0 ? 1.0 : smoothstep(-aa, aa, d);
-    float s = (q.x * 0.55 + q.y) - (size.x * 0.55 + size.y) * 0.56 + 0.10 * sin(q.x * 2.4 + type * 17.0);
-    float shade = smoothstep(-aa, aa, s), inside = smoothstep(-aa, aa, d - 0.12);
-    vec3 c = mix(mix(base, uSheet, 0.16), mix(base * vec3(0.84, 0.66, 0.78), base, 0.12), shade * 0.75);
-    c = mix(c, mix(base, uSheet, 0.52), smoothstep(aa, -aa, abs(min(e.x, e.z) - 0.17) - 0.045) * smoothstep(-aa, aa, -s - 0.25) * inside);
-    c = mix(c, mix(base * 0.8, vec3(0.6, 0.65, 1.0), 0.30), smoothstep(aa, -aa, abs(min(e.y, e.w) - 0.125) - 0.022) * shade * 0.8);
-    float line = smoothstep(aa, -aa, d - w);
-    c = mix(c, uLine, line);
-    return vec4(mix(c, uBridge.rgb * (1.0 - 0.3 * line), uBridge.a), a);
-}
-
+float fbm(vec2 p) { return 0.5 * noise(p) + 0.27 * noise(p * 2.1 + 7.0) + 0.15 * noise(p * 4.3 + 3.0) + 0.08 * noise(p * 8.9); }
 void main() {
-    vec2 pix = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
-    float a = vA.a, tone = vB.x, ink = vB.y, stage = 1.0;
-    vec3 c = vA.rgb;
-    int clip = int(vK.x) - 1, kind = int(vK.y);
-    if (clip >= 0) {
-        float d = 1e6;
-        for (int i = 0; i < 4; i++) d = min(d, dot(uClip[clip * 4 + i].xy, pix) + uClip[clip * 4 + i].z);
-        if (d <= 0.0) discard;
-        a *= clamp(d, 0.0, 1.0);
-        stage = uStage[clip];
-        if (clip == 0 && uWave.z > 0.0) stage = mix(stage, 1.0, smoothstep(0.0, uUnit * 5.0, uWave.z - length(pix - uWave.xy)));
+    vec2 at = vAt + uSeed;
+    float m = vA.a, ink = vB.r;
+    vec3 wash = vA.rgb;
+    if (vP.y < 0.0) {
+        m *= 1.0;
+    } else if (vP.y < 99.0) {
+        float d = abs(vUv.x);
+        if (vP.y < 1.5) m *= clamp(vP.x + 0.5 - d, 0.0, 1.0) * min(1.0, 2.0 * vP.x);
+        else m *= 1.0 - smoothstep(vP.x - vP.y, vP.x, d);
+    } else {
+        float soft = (vP.y - 100.0) * 0.1, r = length(vUv) + 0.42 * (fbm(at * vP.x) - 0.5);
+        m *= 1.0 - smoothstep(1.0 - soft, 1.0, r);
+        wash *= 1.0 + 0.45 * smoothstep(0.55, 0.85, r) * (1.0 - soft);
     }
-    if (kind == 1) {
-        // a cloud's puff: P = radius (pixels), its height in the heap, seed, haze; lit from the upper right
-        float R = vP.x, h = vP.y;
-#ifdef LATTICE // (a light machine: the empty corners of its square, where the noise cannot bring it)
-        if (dot(vUv, vUv) > 1.33) discard;
-#endif
-        vec2 q = vUv * (R / uUnit) * 1.1 + vP.z * 13.7;
-        float n = fbm(q * 1.3 + vec2(0.0, uTime * 0.02)), n2 = uFine > 0.5 ? fbm(q * 3.0 + 4.2) : noise(q * 3.6 + 4.2);
-        float l = length(vUv) + (n - 0.5) * 0.40 + (n2 - 0.5) * 0.18;
-        vec2 nn = vUv + (vec2(noise(q * 1.5 + 1.7), noise(q * 1.5 + 9.1)) - 0.5) * 0.7;
-        float d = dot(nn, vec2(0.40, -0.30)) - nn.y * 0.42 + (h - 0.62) * 0.75 + (n2 - 0.5) * 0.30;
-        float lit = smoothstep(0.12, 0.30, d), low = smoothstep(-0.26, 0.0, d);
-        c = mix(mix(uCloud[2], uCloud[1], low), uCloud[0], lit);
-        c = mix(c, uSky[3], vP.w * 0.7);
-        tone = (0.46 * (1.0 - low) + 0.13 * (1.0 - lit)) * (1.0 - 0.8 * vP.w);
-        ink = smoothstep(0.86 - 3.6 / R, 0.86 - 2.2 / R, l) * smoothstep(-0.08, 0.30, d) * smoothstep(0.38, 0.52, n) * (1.0 - 0.75 * vP.w);
-        a *= 1.0 - smoothstep(0.86 - 1.5 / R, 0.86, l);
-    } else if (kind == 2) {
-        // a sky: v 0 its top .. 1 its horizon; P = evening, its tone at the top
-        float y = clamp(vUv.y, 0.0, 1.0);
-        c = mix(four(0, y), four(4, y), vP.x);
-        float w = fbm(vec2(vUv.x * 0.28 - uTime * 0.01 + vUv.y * 1.6, vUv.y * 14.0 - vUv.x * 0.4));
-        float ci = smoothstep(0.54, 0.80, w) * smoothstep(0.85, 0.4, y);
-        c = mix(c, uCloud[0], ci * 0.55);
-        tone = vP.y * pow(1.0 - y, 1.5) * (1.0 - 0.9 * ci);
-    } else if (kind == 3) {
-        // water: v 0 far .. 1 near, u in units; A far, P.xyz near
-        float v = clamp(vUv.y, 0.0, 1.0);
-        c = mix(c, vP.xyz, v);
-        vec2 q = vec2(vUv.x * mix(2.2, 0.7, v), pow(v, 0.55) * 24.0);
-        float r = noise(vec2(q.x * 1.2 + uTime * 0.22, q.y * 1.6 - uTime * 0.25));
-        float g = smoothstep(0.66, 0.74, r), dk = smoothstep(0.30, 0.22, r);
-        c = mix(c, uCloud[0], g * 0.75);
-        ink = dk * vP.w * smoothstep(0.02, 0.1, v);
-        tone = 0.16 * (1.0 - g) * (1.0 - v * 0.5);
-    } else if (kind == 4) {
-        // a slope of grass: A lit, P.xyz shade, P.w the gust's place; uv in units
-        float n = fbm(vUv * vec2(0.45, 1.2)), wv = sin(vUv.x * 0.55 + vUv.y * 0.35 - vP.w + 2.2 * n) * 0.5 + 0.5;
-        float k = smoothstep(0.25, 0.75, 0.55 * n + 0.45 * wv);
-        c = mix(vP.xyz, c, k);
-        tone = 0.34 * (1.0 - k) * smoothstep(0.0, 1.2, vUv.y);
-    } else if (kind == 5) {
-        // a letter: P = pixels a field's unit, its weight
-        float d = (texture(uFont, vUv).r - 0.5019) * vP.x + vP.y;
-        a *= clamp(d + 0.5, 0.0, 1.0);
-    } else if (kind == 6) tone = vUv.x;
-    else if (kind == 7) {
-        vec4 k = block(c);
-        c = k.rgb;
-        a *= k.a;
-    }
-    if (clip >= 0 && clip < 11) { // (the drawings stay back, in the evening's haze: the monsters over them have the black)
-        ink *= 0.66;
-        tone *= 0.72;
-        c = mix(c, uSky[2], 0.20);
-    }
-    frag = uPass == 0 && vB.y > 0.5 ? vec4(0.0) : vec4(c * a, a); // (the pen leaves no color)
-    frag1 = vec4(ink, tone, stage, 1.0) * a;
+    // (the pen's ink a little dry, its grain that of the paper; a wash pools and granulates)
+    if (ink > 0.0) m *= 0.80 + 0.28 * smoothstep(0.25, 0.6, noise(vAt * uPpu * 0.55)) - 0.14 * noise(vAt * uPpu * 0.12);
+    float pool = fbm(at * 0.55), fine = noise(vAt * uPpu * 0.45);
+    wash *= 0.58 + 0.84 * pool + 0.16 * (fine - 0.5);
+    m = clamp(m, 0.0, 1.0);
+    o0 = vec4(wash * m, vB.a * m);
+    o1 = vec4(ink * m, vB.g * m, vB.b * m, vB.a * m);
 }
 )";
 
-// The page: its paper, the pencil, the ink over it, the tones, the washes, each laid down as its panel comes on.
+inline const char* SCENE_VS = R"(#version 330 core
+layout(location = 0) in vec2 aPos;
+uniform vec4 uRect;
+uniform vec2 uRes;
+out vec2 vUv;
+out vec2 vPx;
+void main() {
+    vUv = aPos;
+    vPx = mix(uRect.xy, uRect.zw, aPos);
+    gl_Position = vec4(vPx.x / uRes.x * 2.0 - 1.0, 1.0 - vPx.y / uRes.y * 2.0, 0.0, 1.0);
+}
+)";
+
+// Washes: each takes its own light out of the paper's. uSink: what absorbs, by wash.
+inline const char* SCENE_FS = R"(#version 330 core
+in vec2 vUv;
+in vec2 vPx;
+out vec4 o;
+uniform sampler2D uWashT;
+uniform sampler2D uInkT;
+uniform sampler2D uGrain;
+uniform vec3 uPaper;
+uniform vec3 uInk;
+uniform vec3 uTake[3];
+uniform vec3 uRose;
+uniform vec3 uRed;
+uniform vec4 uAmount; // the ink, the washes, how far in the blossoming (-1: not a blossom's drawing), the air before it
+uniform vec3 uMirror; // a reflection: how much of it, its ripples' height, their time
+uniform float uUnit;
+void main() {
+    vec2 uv = vUv;
+    float fade = 1.0;
+    if (uMirror.x > 0.0) {
+        float y = vPx.y / uUnit, b = sin(y * 9.0 + uMirror.z * 1.3) + sin(y * 15.7 - uMirror.z * 0.9 + 2.0);
+        uv.x += b * uMirror.y * (0.3 + 0.7 * vUv.y);
+        fade = uMirror.x * (1.0 - smoothstep(0.35, 1.0, vUv.y)) * (0.72 + 0.28 * smoothstep(-1.2, 0.6, b));
+    }
+    vec4 a = texture(uWashT, uv), b = texture(uInkT, uv);
+    float cover = b.a;
+    if (uAmount.z >= 0.0) {
+        float thr = b.b / max(b.a, 0.004);
+        cover *= smoothstep(thr, thr + 0.10, uAmount.z * 1.12);
+        b.b = 0.0;
+    }
+    float inv = 1.0 / max(b.a, 0.004);
+    vec3 wash = a.rgb * inv * uAmount.y;
+    vec3 c = uPaper * exp(-(uTake[0] * wash.r + uTake[1] * wash.g + uTake[2] * wash.b));
+    c = mix(c, uRose, min(1.0, b.g * inv * (uAmount.z >= 0.0 ? 1.0 : uAmount.y)));
+    c = mix(c, uRed, min(1.0, b.b * inv * uAmount.y));
+    c = mix(c, uInk, min(1.0, b.r * inv) * uAmount.x);
+    c = mix(c, uPaper, uAmount.w);
+    c *= 0.965 + 0.07 * texture(uGrain, vPx / 256.0).r;
+    cover *= fade;
+    o = vec4(c * cover, cover);
+}
+)";
+
+// The sky's wash, paler toward the horizon, and the water's under it, in long streaks; the sun or the moon.
+inline const char* SKY_FS = R"(#version 330 core
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uGrain;
+uniform vec3 uPaper;
+uniform vec3 uSky;    // what the sky's wash takes of the light
+uniform vec3 uWater;  // and the water's
+uniform vec3 uRed;
+uniform vec4 uDisc;   // the sun or the moon: where (board units), its radius, how red
+uniform vec4 uView;   // the middle of the view and its half extents (board units)
+uniform vec4 uMove;   // the horizon, the sky's scroll and the water's (board units), pixels a unit
+uniform vec3 uAmount; // the washes, the night, the water's depth below the horizon
+void main() {
+    vec2 at = uView.xy + (vUv * 2.0 - 1.0) * uView.zw;
+    vec2 px = vec2(vUv.x, 1.0 - vUv.y) * uView.zw * 2.0 * uMove.w;
+    float grain = texture(uGrain, px / 256.0).r, v = at.y - uMove.x, fine = texture(uGrain, px / 512.0 + 0.3).g - 0.5;
+    vec3 c;
+    if (v > 0.0) {
+        vec2 q = vec2(at.x + uMove.y, at.y * 2.0);
+        float n = texture(uGrain, q / vec2(150.0, 88.0)).b, m = texture(uGrain, q / vec2(97.0, 41.0) + 0.37).b, t = v / (uView.y + uView.w - uMove.x);
+        float d = smoothstep(0.06, 0.95, t) * (0.50 + 0.95 * n) + 0.08;
+        d *= 0.86 + 0.24 * smoothstep(0.40, 0.56, m + 0.25 * (n - 0.5) + 0.06 * fine); // (a second wash, its edge dried)
+        c = uPaper * exp(-uSky * d * uAmount.x * (1.0 + 0.10 * fine));
+        if (uDisc.z > 0.0) {
+            float r = length(at - uDisc.xy) + 0.10 * (n - 0.5) + 0.03 * fine, e = smoothstep(uDisc.z, uDisc.z - 0.07, r);
+            vec3 k = mix(mix(uPaper * 1.5 + 0.12, vec3(1.0, 0.985, 0.93), 0.75), uRed, uDisc.w);
+            c += uAmount.y * (1.0 - uDisc.w) * vec3(0.16, 0.18, 0.20) * exp(-max(0.0, r - uDisc.z) * 0.55) * (1.0 - e);
+            c = mix(c, k * (0.93 + 0.12 * m), e);
+        }
+    } else {
+        float w = -v / uAmount.z;
+        vec2 q = vec2(at.x + uMove.z, at.y);
+        float a = texture(uGrain, vec2(q.x / 150.0, q.y / 9.0)).b, b = texture(uGrain, vec2(q.x / 90.0 + 0.4, q.y / 4.2)).b;
+        float d = (0.22 + 0.78 * smoothstep(0.0, 0.9, w)) * (0.35 + 1.15 * a);
+        d *= 0.74 + 0.44 * smoothstep(0.38, 0.52, b + 0.06 * fine);
+        d += 0.35 * exp(-w * 26.0);
+        c = uPaper * exp(-uWater * d * uAmount.x * (1.0 + 0.10 * fine));
+        if (uDisc.z > 0.0) { // (on the water, broken up)
+            float y = 2.0 * uMove.x - at.y, r = abs(at.x - uDisc.x + 0.5 * sin(at.y * 11.0)) / max(0.3, uDisc.z);
+            float e = (1.0 - smoothstep(0.5, 1.0, r)) * smoothstep(0.46, 0.52, b) * (1.0 - smoothstep(0.0, 0.9, w)) * 0.55;
+            c = mix(c, mix(uPaper * 1.5, uRed, uDisc.w), e);
+        }
+    }
+    c *= 0.965 + 0.07 * grain;
+    o = vec4(c, 1.0);
+}
+)";
+
+inline const char* PAGE_VS = R"(#version 330 core
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec4 aP;
+layout(location = 3) in vec4 aC;
+layout(location = 4) in float aKind;
+uniform vec2 uRes;
+out vec2 vUv;
+out vec2 vPx;
+out vec4 vP;
+out vec4 vC;
+flat out int vKind;
+void main() {
+    vUv = aUv;
+    vPx = aPos;
+    vP = aP;
+    vC = aC;
+    vKind = int(aKind + 0.5);
+    gl_Position = vec4(aPos.x / uRes.x * 2.0 - 1.0, 1.0 - aPos.y / uRes.y * 2.0, 0.0, 1.0);
+}
+)";
+
+// (the kinds as MangaWorld::Kind)
 inline const char* PAGE_FS = R"(#version 330 core
 in vec2 vUv;
-out vec4 frag;
-uniform sampler2D uWash, uInkT;
-uniform vec2 uRes;
-uniform float uUnit, uDuo, uNight;
-uniform vec3 uPaper, uInk, uTone, uPencil;
-uniform vec3 uRent;      // the page cut across by a quad: at what height, how far its halves have slid, the gap (pixels)
-uniform vec4 uSolid[5];  // (what is not: the game's panels)
-uniform vec3 uDuoA, uDuoB, uRed, uLamp, uBlack, uLit; // (uLit: a page of night, what the light falls on before it is colored)
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-#ifdef LATTICE
-    vec4 h = corners(i);
-    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
-#endif
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
-float dots(vec2 pix, float d, float cell) {
-    vec2 f = fract(mat2(0.7071, 0.7071, -0.7071, 0.7071) * pix / cell) - 0.5;
-    float k = d <= 0.5 ? clamp((sqrt(d / 3.14159) - length(f)) * cell + 0.5, 0.0, 1.0)
-                       : 1.0 - clamp((sqrt((1.0 - d) / 3.14159) - length(fract(f) - 0.5)) * cell + 0.5, 0.0, 1.0);
-    return mix(d, k, 0.55);
-}
-// a layer coming on between a and b of the panel's progress, through the paper's unevenness
-float lay(float st, float a, float b, float n) { return smoothstep(n, n + 0.10, (st - a) / (b - a) * 1.12); }
-
-void main() {
-    vec2 pix = vUv * uRes, u = vec2(pix.x, uRes.y - pix.y) / uUnit, at = vUv;
-    float whole = 1.0;
-    if (uRent.y != 0.0) {
-        vec2 p = vec2(pix.x, uRes.y - pix.y), q = p - vec2(p.y < uRent.x ? uRent.y : -uRent.y, 0.0);
-        bool here = false, there = false;
-        for (int i = 0; i < 5; i++) {
-            here = here || (all(greaterThan(p, uSolid[i].xy)) && all(lessThan(p, uSolid[i].zw)));
-            there = there || (all(greaterThan(q, uSolid[i].xy)) && all(lessThan(q, uSolid[i].zw)));
-        }
-        if (!here) {
-            if (!there) { at.x = q.x / uRes.x; u.x += (q.x - p.x) / uUnit; }
-            whole = abs(p.y - uRent.x) < uRent.z ? 0.0 : 1.0;
-        }
+in vec2 vPx;
+in vec4 vP;
+in vec4 vC;
+flat in int vKind;
+out vec4 o;
+uniform sampler2D uGrain;
+uniform sampler2D uFont;
+uniform vec3 uInk;
+uniform vec3 uPaper;
+uniform vec4 uBridge; // the stack's plain color in a change of world, how far
+)" DROP_TURN_GLSL R"(
+// A cell: an ink outline, a bevel in the pigment, its face a wash a little hatched in the shade.
+vec4 block() {
+    float S = vP.x, px = 1.0 / S;
+    vec2 p = vUv, c = p - 0.5, seed = vec2(vP.y * 0.137, vP.y * 0.291);
+    vec4 g = texture(uGrain, p * 0.17 + seed);
+    float soft = texture(uGrain, p * 0.05 + seed.yx).b;
+    vec2 b = abs(c) - (0.5 - 0.75 * px - 0.085);
+    float edge = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.085; // (< 0 inside the cell)
+    float line = max(0.032, 1.15 * px), a = clamp(-edge * S + 0.5, 0.0, 1.0);
+    vec3 to = turned(vC.rgb, vP.z, 0.25 + 0.55 * length(c) + 0.55 * (soft - 0.35), 0.0);
+    float in0 = -edge - line, ring = 0.115;
+    // the bevel: its four sides, mitred
+    float side = abs(c.x) > abs(c.y) ? (c.x < 0.0 ? 0.55 : -0.55) : (c.y < 0.0 ? 1.0 : -1.0);
+    float onRing = 1.0 - smoothstep(ring - 0.5 * px, ring + 0.5 * px, in0);
+    vec3 face = to * (1.03 + 0.16 * (soft - 0.4) + 0.07 * (g.g - 0.5) - 0.13 * (p.x + p.y - 1.0));
+    face = mix(face, face + (vec3(1.0) - face) * 0.13, smoothstep(0.55, 0.0, length(p - vec2(0.3, 0.28))));
+    float u = (p.x - p.y) * 9.0 + 0.5 * soft, stroke = abs(fract(u) - 0.5) / 9.0 * 0.7071 * S;
+    float shade = smoothstep(0.98, 1.32, p.x + p.y + 0.55 * (texture(uGrain, vec2(floor(u) * 0.071, vP.y * 0.13)).a - 0.5));
+    face *= 1.0 - 0.34 * shade * clamp(1.05 - stroke, 0.0, 1.0);
+    vec3 bevel = side > 0.0 ? mix(to, vec3(1.0, 0.985, 0.94), 0.36 * side) : to * (1.0 + 0.30 * side);
+    vec3 col = mix(face, bevel, onRing);
+    col *= 1.0 - 0.34 * clamp(1.0 - abs(in0 - ring) * S / 0.8, 0.0, 1.0);
+    col = mix(mix(col * 0.25, uInk, 0.75), col, clamp(in0 * S + 0.5, 0.0, 1.0));
+    col = mix(col, uBridge.rgb, uBridge.w);
+    if (vP.w > 0.0) { // wiped by a broad brush: its front ragged by the bristles
+        float bristle = texture(uGrain, vec2(vPx.x / 900.0, vPx.y / 46.0)).b, front = vP.w * 1.7 - 0.35;
+        a *= smoothstep(front - 0.18, front + 0.10, p.x * 0.55 + 0.9 * (bristle - 0.2));
+        col = mix(col, uPaper, 0.35 * vP.w);
     }
-    vec4 w = texture(uWash, at + vec2(1.1, -0.8) * uUnit / 45.0 / uRes) * whole, m = texture(uInkT, at) * whole;
-    float st = m.b / max(m.a, 0.01);
-    float n = noise(u * 0.55) * 0.6 + noise(u * 1.7 + 3.0) * 0.28 + noise(u * 6.0) * 0.12;
-    float grain = noise(pix * 0.9) - 0.5, mottle = noise(u * 0.8 + 9.0) - 0.5;
-    vec3 c = uPaper * (1.0 + 0.012 * grain + 0.012 * mottle);
-    float kc = lay(st, 0.60, 1.0, n), kt = lay(st, 0.34, 0.62, n), ki = lay(st, 0.10, 0.44, n), kp = lay(st, -0.02, 0.16, n);
-    // the washes: laid by hand, a little uneven, darker where they dried last
-    vec3 col = w.rgb / max(w.a, 0.01);
-    float l = dot(col, vec3(0.3, 0.59, 0.11));
-    // (printed in two inks, the strong color and the lamps keep theirs)
-    vec3 hue = col / max(max(col.r, max(col.g, col.b)), 0.01);
-    float sat = 1.0 - min(hue.r, min(hue.g, hue.b));
-    float own = max(smoothstep(0.42, 0.22, distance(hue, uRed / max(uRed.r, max(uRed.g, uRed.b)))), smoothstep(0.34, 0.18, distance(hue, uLamp / max(uLamp.r, max(uLamp.g, uLamp.b))))) * smoothstep(0.35, 0.5, sat);
-    col = mix(col, l < 0.55 ? mix(uDuoA, uDuoB, l / 0.55) : mix(uDuoB, uPaper, (l - 0.55) / 0.45), uDuo * (1.0 - own));
-    col *= 1.0 + 0.045 * mottle + 0.030 * grain - 0.10 * kc * (1.0 - kc) * 4.0;
-    float t = m.g / max(m.a, 0.01), solid = smoothstep(0.93, 0.98, t);
-    c = mix(c, uLit, uNight * kt * m.a * (1.0 - clamp(t * 1.5, 0.0, 1.0)) * step(0.01, w.a));
-    c = mix(c, col, clamp(w.a, 0.0, 1.0) * kc * 0.97);
-    // the tones: strong on the bare paper, lighter once it is colored
-    c = mix(c, uTone, dots(pix, clamp(t, 0.0, 0.92), uUnit * 0.098) * (1.0 - solid) * kt * mix(0.82, 0.42, kc) * m.a);
-    c = mix(c, uBlack, solid * ki * m.a);
-    c = mix(c, uPencil, max(m.r, solid * 0.35) * (1.0 - ki) * kp * 0.85);
-    c = mix(c, uInk, m.r * ki);
-    frag = vec4(c, 1.0);
+    return vec4(col, a);
+}
+void main() {
+    vec3 c = vC.rgb;
+    float a = vC.a;
+    if (vKind == 1) {
+        vec2 q = vPx / 256.0;
+        c *= 0.975 + 0.05 * texture(uGrain, q).r;
+    } else if (vKind == 2) {
+        a *= clamp(vP.x + 0.5 - abs(vUv.x), 0.0, 1.0) * min(1.0, 2.0 * vP.x) * (0.80 + 0.28 * texture(uGrain, vPx / 97.0).r);
+    } else if (vKind == 3) {
+        vec4 b = block();
+        c = b.rgb;
+        a *= b.a;
+    } else if (vKind == 4) { // a petal, notched at its tip, paler toward its foot
+        float y = vUv.y, w = 0.62 * sqrt(max(0.0, 1.0 - y * y)) * (0.78 + 0.34 * y), x = abs(vUv.x);
+        float d = min(w - x, (0.80 - y) + 0.9 * x), e = max(fwidth(d), 0.001);
+        a *= clamp(d / e + 0.5, 0.0, 1.0);
+        c = mix(c, vec3(1.0), 0.35 * smoothstep(0.3, -0.9, y));
+        c *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.22, d));
+    } else if (vKind == 5) {
+        float d = length(vUv);
+        a *= 1.0 - smoothstep(0.45, 1.0, d);
+    } else if (vKind == 6) { // a letter by brush: p: how sharp, how heavy, how far drawn, which sheet of grain
+        float d = texture(uFont, vUv).r - 0.5 + vP.y;
+        vec4 g = texture(uGrain, vPx / 210.0 + vP.w), h = texture(uGrain, vec2(vPx.x / 620.0, vPx.y / 60.0) + vP.w);
+        d += 0.05 * (g.g - 0.5) * step(0.0, vP.z);
+        float body = clamp(d * vP.x + 0.5, 0.0, 1.0);
+        if (vP.z >= 0.0) body *= 1.0 - smoothstep(vP.z - 0.25, vP.z, 0.8 * (1.0 - vC.a) + 0.9 * h.b) * 0.0;
+        if (vP.z >= 0.0) body *= 0.86 + 0.14 * smoothstep(0.25, 0.5, h.b);
+        a *= body;
+    }
+    o = vec4(c * a, a);
 }
 )";
+
 } // namespace manga_shaders
