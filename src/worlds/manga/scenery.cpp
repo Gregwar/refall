@@ -494,7 +494,7 @@ std::vector<Twig> cherryWood(Brush& b, const V2& foot, float H, float lean) {
     std::vector<Twig> tips;
     std::vector<Limb> ls, fine;
     bough(b, foot + V2{0.f, -0.10f}, PI * 0.5f - lean, H * 0.25f, H * 0.046f, 0, tips, ls, fine);
-    for (const Limb& l : fine) b.pen(l.axis, std::max(1.15f, l.w0 * 75.f), 2, 0.86f);
+    for (const Limb& l : fine) b.pen(l.axis, std::max(1.05f, l.w0 * 66.f), 2, 0.68f);
     for (int s = -1; s <= 1; s += 2) ls.push_back({curve({foot + V2{0.012f * H * (float)s, 0.06f * H}, foot + V2{0.045f * H * (float)s, 0.016f * H}, foot + V2{0.10f * H * (float)s, -0.02f * H}}, 4), 0.022f * H, 0.005f * H, false});
     std::reverse(ls.begin(), ls.end()); // (the trunk over its boughs)
     wood(b, ls, {0.f, 0.44f, 0.30f, 0, 0, 1}, std::min(1.9f, 0.9f + 0.12f * H));

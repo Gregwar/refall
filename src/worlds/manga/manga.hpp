@@ -130,6 +130,7 @@ private:
     using V2 = manga::V2;
     // ---------------------------------------------------------------- the landscape
     std::shared_ptr<manga::Scenery> scenery_;
+    void paint();
     void landscape(const Frame& f, GLuint fbo);
     void put(const manga::Drawing& d, float x, float y, float scale, float far, float mirror = 0.f, float bloom = -1.f);
     void sky();

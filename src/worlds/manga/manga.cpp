@@ -45,12 +45,12 @@ int wrap(int i, int n) { const int m = i % n; return m < 0 ? m + n : m; }
 // accent; the sun or the moon (x, y in shares of the half view, its radius, how red); the pieces (I O T S Z J L).
 struct Look { const char* name; unsigned c[17]; float disc[4]; float night; unsigned piece[7]; };
 const Look LOOKS[] = {
-    {"SHONEN", {0xf7f2e6, 0x22252b, 0xb9cdd0, 0x7c8c6c, 0xa08c70, 0x64788c, 0xe6c8c4, 0xb4604c,
+    {"SHONEN", {0xf7f2e6, 0x22252b, 0xb4ccd6, 0x7c8c6c, 0xa08c70, 0x607a94, 0xe6c8c4, 0xb4604c,
                 0x9ed2ee, 0x86b650, 0xc49460, 0x5592c8, 0xf68cb0, 0xe84828, 0xfaf6ec, 0x8c8878, 0xb83c34}, {0, 0, 0, 0}, 0.f,
      {0x3f8fa8, 0xb4862a, 0x7a54a4, 0x548c48, 0xb44436, 0x34509c, 0xcc6c28}},
     {"NEWSPRINT", {0xe6e2d8, 0x2a2826, 0xb2b0a6, 0x84867a, 0x94887a, 0x70767a, 0xd4c8c4, 0x8c5c50,
                    0x98bcc8, 0x94a864, 0xb08c60, 0x6088a4, 0xe88ca4, 0xd05038, 0xf0ece2, 0x84807a, 0xa43c30}, {0, 0, 0, 0}, 0.f,
-     {0x4c8494, 0xa4803c, 0x74588c, 0x5c8052, 0xa04c40, 0x445884, 0xb86c3c}},
+     {0x4c8494, 0x9c8a34, 0x74588c, 0x5c8052, 0xa04c40, 0x445884, 0xb8623c}},
     {"AKA", {0xf9e9dc, 0x341418, 0xe89c84, 0x987868, 0xb07058, 0x94606c, 0xf4d4c8, 0xa83028,
              0xf8a488, 0xb89050, 0xd07848, 0xb04c68, 0xff9cac, 0xd8281c, 0xfdf4ea, 0xa07c70, 0xc02c20}, {0.72f, 0.02f, 2.3f, 1.f}, 0.f,
      {0x3c8c94, 0xb8842c, 0x84509c, 0x648c40, 0xbc3428, 0x40549c, 0xd06824}},
@@ -67,7 +67,7 @@ constexpr float GONE_S = 0.34f;
 enum Theme { LAKE, TERRACES, COAST, BAMBOOS, VILLAGE, GATES, BRIDGES, MARSH, THEMES };
 constexpr float THEME_W = 52.f; // how long a theme lasts, in units of the near bank
 
-// The paintings of this run, shared by the world's copies (the one played through unseen while it loads).
+// The paintings, shared by the world's copies alive at once.
 std::weak_ptr<Scenery> g_painted;
 
 } // namespace
@@ -103,6 +103,7 @@ void MangaWorld::setSong(const SongLook& t, float seconds) {
         seed_ = splitmix64(t.seed + 11);
         dice_ = Dice(t.seed);
     }
+    if (!scenery_) paint();
 }
 
 void MangaWorld::setLevel(int level, float energy, float seconds, float impact) {
@@ -450,10 +451,13 @@ void MangaWorld::drawWord(Word& w, float dt) {
 
 void MangaWorld::letters() {
     stbtt_fontinfo font;
-    const int AW = 2048, AH = 1024, PAD = 20;
-    std::vector<unsigned char> atlas((size_t)AW * AH, 0);
-    if (stbtt_InitFont(&font, FONT_YUJI, stbtt_GetFontOffsetForIndex(FONT_YUJI, 0))) {
-        const float em = 150.f, k = stbtt_ScaleForMappingEmToPixels(&font, em);
+    const int AW = 1024, AH = 1024, PAD = 14;
+    static std::vector<unsigned char> atlas; // (worked out once: a tenth of a second)
+    static std::vector<Glyph> known;
+    const bool first = atlas.empty();
+    if (first) atlas.assign((size_t)AW * AH, 0);
+    if (first && stbtt_InitFont(&font, FONT_YUJI, stbtt_GetFontOffsetForIndex(FONT_YUJI, 0))) {
+        const float em = 104.f, k = stbtt_ScaleForMappingEmToPixels(&font, em);
         int x = 1, y = 1, row = 0;
         std::vector<int> all;
         for (const Said& s : SAID) for (int cp : points(s.kana)) if (std::find(all.begin(), all.end(), cp) == all.end()) all.push_back(cp);
@@ -465,13 +469,14 @@ void MangaWorld::letters() {
             if (y + h < AH) {
                 for (int r = 0; r < h; r++) std::memcpy(&atlas[(size_t)(y + r) * AW + x], b + r * w, (size_t)w);
                 // (its size in ems; how many pixels of a letter one em high the whole distance spans: 255 / 128 of the padding)
-                glyphs_.push_back({cp, (float)x / AW, (float)y / AH, (float)(x + w) / AW, (float)(y + h) / AH, (float)w / em, (float)h / em, 0.f, 255.f / 128.f * PAD / em});
+                known.push_back({cp, (float)x / AW, (float)y / AH, (float)(x + w) / AW, (float)(y + h) / AH, (float)w / em, (float)h / em, 0.f, 255.f / 128.f * PAD / em});
             }
             x += w + 1;
             row = std::max(row, h);
             stbtt_FreeSDF(b, nullptr);
         }
     }
+    glyphs_ = known;
     glGenTextures(1, &atlas_);
     glBindTexture(GL_TEXTURE_2D, atlas_);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -775,6 +780,12 @@ void MangaWorld::render(const Frame& f, GLuint fbo) {
             if (!f.hud[i].text.empty() && b.z > b.x) taken_.push_back(vec4(b.x - m, b.y - m, b.z + m, b.w + m));
         }
 
+    if (disc_.z > 0.1f) { // (nor over the sun or the moon)
+        const V2 c = px(viewC_.x + disc_.x * viewH_.x, layout::compact ? viewC_.y + viewH_.y - 3.4f : viewC_.y + disc_.y * viewH_.y);
+        const float r = disc_.z * unit_;
+        taken_.push_back(vec4(c.x - r, c.y - r, c.x + r, c.y + r));
+    }
+
     // ---- Draw.
     landscape(f, fbo);
     verts_.clear();
@@ -892,15 +903,18 @@ void MangaWorld::resize(int width, int height) {
     viewC_ = vec2{cam.target.x, cam.target.y};
     unit_ = (float)height_ / (2.f * hh);
     s_ = unit_ / 43.5f;
-    // painted for this size of screen; painted again only if it changed a lot
-    const float want = clampf(unit_ * (gfx::light() ? 0.75f : 1.f) * (layout::compact ? 0.8f : 1.f), 12.f, 72.f);
-    if (scenery_ && std::fabs(scenery_->ppu / want - 1.f) < 0.2f) return;
+    if (scenery_) paint();
+}
+
+// The drawings, for this size of screen; painted again only if it changed a lot.
+void MangaWorld::paint() {
+    const float want = clampf(unit_ * (gfx::light() ? 0.75f : 1.f) * (layout::compact ? 0.8f : 1.f), 8.f, 72.f);
+    auto fits = [&] { return scenery_ && std::fabs(scenery_->ppu / want - 1.f) < 0.2f; };
+    if (fits()) return;
     scenery_ = g_painted.lock();
-    if (scenery_ && std::fabs(scenery_->ppu / want - 1.f) < 0.2f) return;
-    static const char* fixed = std::getenv("REFALL_MANGA_SEED"); // (test hook)
-    static const uint64_t run = fixed ? (uint64_t)std::atoll(fixed) : 20260101ull;
+    if (fits()) return;
     scenery_ = std::make_shared<Scenery>();
-    scenery_->paint(want, run);
+    scenery_->paint(want, seed_);
     g_painted = scenery_;
 }
 

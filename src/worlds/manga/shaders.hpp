@@ -99,6 +99,13 @@ uniform vec3 uRed;
 uniform vec4 uAmount; // the ink, the washes, how far in the blossoming (-1: not a blossom's drawing), the air before it
 uniform vec3 uMirror; // a reflection: how much of it, its ripples' height, their time
 uniform float uUnit;
+// A drawing read at a fraction of a pixel, along its way (Catmull-Rom in three reads): as it scrolls, its fine strokes stay as
+// sharp at each frame, where a plain read blurs them one frame out of two.
+vec4 along(sampler2D t, vec2 uv) {
+    float w = float(textureSize(t, 0).x), x = uv.x * w, c = floor(x - 0.5) + 0.5, f = x - c;
+    float w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), m = 1.0 - w0 - w3;
+    return max(vec4(0.0), texture(t, vec2((c - 1.0) / w, uv.y)) * w0 + texture(t, vec2((c + w2 / m) / w, uv.y)) * m + texture(t, vec2((c + 2.0) / w, uv.y)) * w3);
+}
 void main() {
     vec2 uv = vUv;
     float fade = 1.0;
@@ -107,7 +114,7 @@ void main() {
         uv.x += b * uMirror.y * (0.3 + 0.7 * vUv.y);
         fade = uMirror.x * (1.0 - smoothstep(0.35, 1.0, vUv.y)) * (0.72 + 0.28 * smoothstep(-1.2, 0.6, b));
     }
-    vec4 a = texture(uWashT, uv), b = texture(uInkT, uv);
+    vec4 a = texture(uWashT, uv), b = min(vec4(1.0), along(uInkT, uv));
     float cover = b.a;
     if (uAmount.z >= 0.0) {
         float thr = b.b / max(b.a, 0.004);

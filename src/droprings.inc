@@ -93,7 +93,7 @@
     {"LIMBO", {{0.10f, 0.10f, 0.11f}, {0.28f, 0.28f, 0.31f}, 0.75f, 1.f, {0.95f, 0.95f, 0.96f}, {0.72f, 0.73f, 0.76f}}}, // black on white, white on black
     {"LIMBO:DEEP", {{0.92f, 0.95f, 0.97f}, {0.68f, 0.75f, 0.80f}}},
     {"LOST PANDA", {{1.f, 0.88f, 0.93f}, {1.f, 0.66f, 0.77f}}},                             // pink, as its blocks
-    {"MANGA", {{0.08f, 0.07f, 0.10f}, {0.24f, 0.22f, 0.30f}, 0.95f}},                  // its ink (nearly solid: its panels' lines would show through)
+    {"MANGA", {{0.08f, 0.07f, 0.10f}, {0.24f, 0.22f, 0.30f}, 0.95f}},                  // its ink
     {"MANGA:NEWSPRINT", {{0.16f, 0.12f, 0.10f}, {0.36f, 0.30f, 0.25f}, 0.95f}},
     {"MANGA:AKA", {{0.15f, 0.08f, 0.10f}, {0.36f, 0.24f, 0.27f}, 0.95f}},
     {"MANGA:AI", {{0.10f, 0.16f, 0.37f}, {0.27f, 0.38f, 0.66f}, 0.95f}},

@@ -292,7 +292,7 @@ struct Cost { const char* name; int level; float ms; };
 constexpr Cost COSTS[] = {
     {"ARCHITECT", 2, 8.2f}, {"BIOME", 3, 8.f}, {"BRICKS", 1, 6.4f}, {"BRUTALIST", 2, 8.8f}, {"CITY", 3, 8.4f},
     {"CORAL REEF", 4, 9.5f}, {"DIORAMA", 0, 6.4f}, {"DOCKS", 3, 9.3f}, {"FLUO", 0, 7.5f}, {"GLOWING FOREST", 1, 7.6f},
-    {"HEAT", 0, 7.2f}, {"ISLANDS", 1, 7.4f}, {"LIBRARY", 4, 6.2f}, {"LOST PANDA", 0, 7.f}, {"MANGA", 0, 10.f},
+    {"HEAT", 0, 7.2f}, {"ISLANDS", 1, 7.4f}, {"LIBRARY", 4, 6.2f}, {"LOST PANDA", 0, 7.f},
     {"MEGACITY", 1, 8.5f}, {"MIRROR", 0, 6.6f}, {"MYCELIUM", 0, 6.5f}, {"NEON", 0, 8.f}, {"ORBITAL STATION", 3, 6.f},
     {"ORIGAMI", 0, 8.f}, {"PLANKS", 0, 7.6f}, {"PRISM", 0, 5.7f}, {"RECYCLE", 0, 6.9f}, {"RUINS", 4, 8.2f},
     {"SHADOW", 0, 7.f}, {"SKY WHALE", 0, 6.8f}, {"SONAR", 0, 8.5f}, {"SWISS POSTER", 1, 6.9f}, {"TERRARIUM", 2, 8.2f},
