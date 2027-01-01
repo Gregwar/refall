@@ -288,7 +288,6 @@ vec3 outside(float x, float y) {
 )"
 R"(// ---- the board's blocks: fat glossy toy plastic, one shape a piece, no line between its cells (each cell draws its part)
 // The neighbours of the cell in its own piece (vE.y): left, right, down, up, then up-left, up-right, down-left, down-right.
-uniform vec3 uCardCol;   // the HUD's cards
 const float GAP = 0.028;  // from the cell's border to its block
 bool nb(int m, int b) { return (m & b) != 0; }
 // How far `p` (from the cell's center, in cells) is inside its piece's outline, the corners of the piece rounded by `r`,
@@ -322,13 +321,15 @@ float inside(vec2 p, int m, float r, out vec2 n) {
 }
 vec3 lighter(vec3 c, float k) { return mix(c, vec3(1.0, 0.97, 0.9), k); }
 vec3 deeper(vec3 c) { return c * vec3(0.50, 0.42, 0.58) + vec3(0.004, 0.0, 0.016); }
-vec3 block() {
+// (its color and, in a, how much of the pixel it covers: past its rounded outline, what is behind shows)
+vec4 block() {
     int m = int(vE.y + 0.5), face = abs(vLN.x) > 0.5 ? 0 : abs(vLN.y) > 0.5 ? 1 : 2;
     vec2 sz = face == 0 ? vHalf.zy : face == 1 ? vHalf.xz : vHalf.xy, q = (face == 0 ? vL.zy : face == 1 ? vL.xz : vL.xy) * sz;
     // (the drop: another plastic, poured over it from its upper left corner)
-    vec3 tint = turned(vCol.rgb, vE.z, clamp(0.5 + 0.25 * (vL.x - vL.y), 0.0, 1.0), 0.5), ink = tint * vec3(0.07, 0.06, 0.1) + vec3(0.004, 0.003, 0.012), c;
+    vec3 tint = turned(vCol.rgb, vE.z, clamp(0.5 + 0.25 * (vL.x - vL.y), 0.0, 1.0), 0.5), c;
+    float cover = 1.0;
     vec2 fw = fwidth(q);
-    if (face == 2 && vLN.z > 0.0) {
+    if (face == 2) {
         vec2 lo = vec2(nb(m, 1) ? -0.5 : GAP - 0.5, nb(m, 4) ? -0.5 : GAP - 0.5), hi = vec2(nb(m, 2) ? 0.5 : 0.5 - GAP, nb(m, 8) ? 0.5 : 0.5 - GAP);
         vec2 p = mix(lo, hi, vL.xy * 0.5 + 0.5), n;
         float aa = max(max(fw.x, fw.y) / max(vMat.z, 1e-3), 1e-4) * 0.7; // (vMat.z: the cell's size)
@@ -352,19 +353,23 @@ vec3 block() {
             h = min(h, length(a - vec2(0.80, 0.215)) - 0.062);
             c = mix(c, vec3(1.0, 0.99, 0.96), 0.94 * UNDER(0.0, h));
         }
-        c = mix(c, ink, UNDER(0.03, d));
         // (on a light card a pale piece has a thicker outline, a shade of itself)
         if (vCol.a > 0.5) c = mix(c, tint * vec3(0.42, 0.26, 0.17), UNDER(0.085, d) * smoothstep(0.35, 0.5, min(tint.r, min(tint.g, tint.b))));
-        if (vCol.a > 0.5) c = mix(c, uCardCol, UNDER(-0.008, d)); // (on a card: what its round corners leave)
+        cover = ON(vCol.a > 0.5 ? 0.0 : 0.03, d);
         #undef ON
         #undef UNDER
-    } else c = tint; // (its sides: too thin to be seen)
+    } else return vec4(0.0); // (its sides: too thin to be seen)
     c *= 0.55 * (uAmbSky + uAmbGround) + 1.12 * uKeyCol; // (the front's light)
-    return mix(vec3(0.35 + 0.4 * dot(c, vec3(0.333))), c, vMat.w); // (over the well's top: fading)
+    return vec4(mix(vec3(0.35 + 0.4 * dot(c, vec3(0.333))), c, vMat.w), cover); // (over the well's top: fading)
 }
 void main() {
     int mat = int(vMat.x + 0.5);
-    if (mat == 15) { frag = vec4(block(), uStackA); return; }
+    if (mat == 15) {
+        vec4 b = gl_FrontFacing ? block() : vec4(0.0); // (the one of its two faces that is turned to us)
+        if (b.a < 0.004) discard;
+        frag = vec4(b.rgb, uStackA) * b.a;
+        return;
+    }
     vec3 N = normalize(vN);
     if (!gl_FrontFacing && uMesh != 2) N = -N;
     if (uMesh == 2 && dot(N, uEye - vP) < 0.0) N = -N;

@@ -1628,13 +1628,17 @@ void LibraryWorld::render(const Frame& f, GLuint fbo) {
         lighting(progSolid_, true);
         set1f(progSolid_, "uBoard", 1.f);
         dropturn::from(progSolid_, dropBlocks_, [&](int i, float k) { return paint(i, k); });
-        set3f(progSolid_, "uCardCol", P.card * (P.light ? 0.92f : 0.9f));
         set1f(progSolid_, "uWorld", 0.f);
         set1f(progSolid_, "uStackA", 0.f);
         set1f(progSolid_, "uSpread", 0.f);   // (the room's widening is the room's alone)
         drawInst(dynVao_[MESH_BOX], dynVbo_[MESH_BOX], MESH_BOX, &frame, frame.size());
         set1f(progSolid_, "uStackA", 1.f);
-        if (!cells_.empty()) drawInst(dynVao_[MESH_BOX], dynVbo_[MESH_BOX], MESH_BOX, &cells_, cells_.size());
+        if (!cells_.empty()) { // (blended: the blocks' rounded corners let the well show)
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            drawInst(dynVao_[MESH_BOX], dynVbo_[MESH_BOX], MESH_BOX, &cells_, cells_.size());
+            glDisable(GL_BLEND);
+        }
         if (!fxInst_.empty()) {
             glEnable(GL_BLEND);
             glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
