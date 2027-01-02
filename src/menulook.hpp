@@ -147,6 +147,9 @@ private:
     }
     float button(float x, float y, const std::string& s, bool main, Menu::What what, float size = 40, float pad = 46, int i = 0); // y: its middle; its width
     void back(float x, float y);
+    // a page's title and the arrow back: upright under fingers on one line, the arrow first; `y0`: where the page hangs from (pageTop)
+    float pageTop(float upright, float wide) const { return !v.portrait ? wide : touch() ? TOP + 94 : TOP + upright; }
+    float heading(const std::string& s, float x, float y0, Col c, float size = 84.f); // the title's width
     std::string fit(F f, std::string s, float size, float track, float w);                // cut to a width
     std::string dots(F f, const std::string& s, float size, float track, float w);        // the same, with dots
     float fitText(F f, const std::string& s, float x, float y, float size, float w, Col c, float track, float least = 0.75f); // smaller to fit, then cut

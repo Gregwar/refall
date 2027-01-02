@@ -310,9 +310,8 @@ void MenuLook::freePlay(float a) {
     const bool pt = v.portrait;
     const float foot = (pt ? BOT : VH) - (touch() ? 90.f : 62.f);
     const bool slim = hand() > 0.f; // (a phone held flat: beside the pad's keys, fewer words)
-    const float x0 = pt ? 70.f : 150.f, w0 = VW - x0 - (slim ? hand() : x0), lx = x0 + 44, x = pt ? lx : lx + (slim ? 290 : 400), w = x0 + w0 - 44 - x, y0 = pt ? TOP + 150 : 176;
-    text(LIGHT, "CUSTOM", x0 - 3, y0, 84, WHITE, -1, 0.2f);
-    back(pt ? x0 + 11 : 80, pt ? TOP + 20 : y0 - 30);
+    const float x0 = pt ? 70.f : 150.f, w0 = VW - x0 - (slim ? hand() : x0), lx = x0 + 44, x = pt ? lx : lx + (slim ? 290 : 400), w = x0 + w0 - 44 - x, y0 = pageTop(150, 176);
+    heading("CUSTOM", x0, y0, WHITE);
     // the rows' frames: the same place and height for each in every mode that has it up to it, all of them fitting the screen
     bool counted = v.playlistLocked; // (how many songs the playlists have, once known: a line more)
     for (const Card& q : v.playlists) counted = counted || q.songs > 0;
@@ -484,17 +483,16 @@ void MenuLook::worldsPage(float a) {
     pagePlane(cam_.now, rest(Menu::WORLDS));
     fade(a);
     const bool pt = v.portrait;
-    const float x0 = pt ? 70.f : 150.f, y0 = pt ? TOP + 150 : 176, foot = (pt ? BOT : VH) - 62.f;
+    const float x0 = pt ? 70.f : 150.f, y0 = pageTop(150, 176), foot = (pt ? BOT : VH) - 62.f;
     const float side = hand() > 0.f ? hand() : x0, mid = 0.5f * (VW + x0 - side); // (a phone held flat: beside the pad's keys)
-    const float tw = text(LIGHT, v.oneWorld ? "WORLD" : "WORLDS", x0 - 3, y0, 84, WHITE, -1, 0.2f);
+    const float tw = heading(v.oneWorld ? "WORLD" : "WORLDS", x0, y0, WHITE);
     const int n = (int)v.worlds.size();
     if (n == 0) { fade(1.f); return; }
     { // how many are on
         const std::string s = v.oneWorld ? "THE ONE TO PLAY IN" : v.worldsOn == n ? "ALL ON" : std::to_string(v.worldsOn) + " OF " + std::to_string(n) + " ON";
-        if (pt) text(REG, s, x0, y0 + 62, 36, tone(0xffffff, 0.8f), -1, 0.1f);
+        if (pt) text(REG, s, x0, y0 + (touch() ? 36 : 62), 36, tone(0xffffff, 0.8f), -1, 0.1f);
         else text(REG, s, x0 + tw + 60, y0 - 2, 36, tone(0xffffff, 0.8f), -1, 0.1f);
     }
-    back(pt ? x0 + 11 : 80, pt ? TOP + 20 : y0 - 30);
     const Menu::WorldRows q = m.worldRows();
     float most = 1.f;
     for (int r = 0; r < q.rows(); r++) most = std::max(most, (float)(q.first[(size_t)r + 1] - q.first[(size_t)r]));

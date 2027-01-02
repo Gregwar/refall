@@ -348,6 +348,12 @@ void MenuLook::back(float x, float y) {
     hit(x - 34, y - 34, 68, 68, Menu::T_BACK);
 }
 
+float MenuLook::heading(const std::string& s, float x, float y0, Col c, float size) {
+    const bool line = v.portrait && touch();
+    back(v.portrait ? x + 11 : 80, v.portrait ? TOP + 20 : y0 - 30);
+    return text(LIGHT, s, line ? x + 82 : x - 3, line ? TOP + 49 : y0, size, c, -1, 0.2f);
+}
+
 void MenuLook::said(float x, float y, float w, int align) {
     if (!v.msg.empty()) text(REG, dots(REG, v.msg, 32, 0.08f, w), align > 0 ? x + w : x, y, 32, v.msgBad ? GOLD : WHITE, align, 0.08f);
     else if (!v.hint.empty()) {
@@ -529,11 +535,10 @@ void MenuLook::options(float a) {
     pagePlane(cam_.now, rest(Menu::OPTIONS));
     fade(a);
     const bool pt = v.portrait;
-    const float x = pt ? 80.f : 150.f, w = pt ? VW - 160 : 1060.f, y0 = pt ? TOP + 170 : 190;
+    const float x = pt ? 80.f : 150.f, w = pt ? VW - 160 : 1060.f, y0 = pageTop(170, 190);
     const float in = ss(0.f, 0.25f, v.rowsAge);
     const bool alone = touch() && m.trying(); // (HANDLING's well, the screen to itself; held flat, it stands right after the title)
-    text(LIGHT, alone ? "TRY IT" : v.rowsTitle, x - 3, y0, alone && !pt ? 60 : 84, tone(0xffffff, lerpf(0.4f, 1.f, in)), -1, 0.2f);
-    back(pt ? x + 11 : 80, pt ? TOP + 20 : y0 - 30);
+    heading(alone ? "TRY IT" : v.rowsTitle, x, y0, tone(0xffffff, lerpf(0.4f, 1.f, in)), alone && !pt ? 60.f : 84.f);
     if (rowsScreen_ == Menu::HANDLING) {
         handling(a * in, y0);
         fade(1.f);
@@ -573,9 +578,8 @@ void MenuLook::slots(float a) {
     pagePlane(cam_.now, rest(Menu::SLOTS));
     fade(a);
     const bool pt = v.portrait;
-    const float x = pt ? 80.f : 150.f, w = VW - 2 * x, y0 = pt ? TOP + 170 : 190;
-    text(LIGHT, "SAVE SLOTS", x - 3, y0, 84, WHITE, -1, 0.2f);
-    back(pt ? x + 11 : 80, pt ? TOP + 20 : y0 - 30);
+    const float x = pt ? 80.f : 150.f, w = VW - 2 * x, y0 = pageTop(170, 190);
+    heading("SAVE SLOTS", x, y0, WHITE);
     const int n = (int)v.slots.size();
     // each slot on a card of its own; ERASE, then its question, in one line under the one in use (inside it, upright)
     const float gap = 36, pad = 52, cw = pt ? w : (w + gap) / (float)std::max(1, n);
