@@ -212,11 +212,12 @@ void main() {
         vec3 irr = soft(uLight, vUv, uLightTexel).rgb;
         ivec2 cell = cellAt(p);
         float air = cell.x >= 0 ? uRowT[cell.y] : 1.0; // (a cleared row opens on the air behind it as it burns)
-        if (abs(p.x) < 5.09 && p.y > uFloorY && p.y < 10.02) c = c * 0.4 + uAir * (uAmbient * 0.3 + irr * 0.11);
+        if (abs(p.x) < 5.09 && p.y > uFloorY && p.y < 10.02) c = c * 0.25 + uAir * (uAmbient * 0.3 + irr * 0.11);
         c = mix(uAir * uAmbient * 0.35, c, air);
         irr *= air;
         float rail = min(abs(abs(p.x) - 5.09) + step(10.02, abs(p.y + 0.02)) * 9.0, abs(p.y - uFloorY) + step(5.12, abs(p.x)) * 9.0);
-        c += uRail * 0.05 * (1.0 - smoothstep(0.03, 0.03 + uPx * 1.2, rail)) * (1.0 + 6.0 * irr);
+        // (a clear line, whatever passes behind: where the well ends is always seen)
+        c = mix(c, mix(uRail, vec3(1.0), 0.45) * (0.30 + 0.25 * min(irr, 1.0)), 0.92 * (1.0 - smoothstep(0.03, 0.03 + uPx * 1.2, rail)));
     }
     c = mix(c, uBridgeColor, uBridge);
     frag = vec4(c, 1.0);
