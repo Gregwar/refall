@@ -378,6 +378,34 @@ if (PHP_SAPI === 'cli-server') {
     put(".u", 57, 0, 58, 58); put(".l", 0, 57, 58, 58); put(".r", 114, 57, 58, 58); put(".d", 57, 114, 58, 58);
     put(".cw", 96, 62, 76, 76); put(".ccw", 6, 118, 78, 78); put(".slow", 14, 48, 58, 58); put(".hold", 96, 4, 76, 44);
   }
+  // Android may forget viewport-fit=cover when an installed app comes back to the front, and paint the camera's strip in its
+  // own colour again: where that strip is lost, it is asked for anew (taken back, then set), a few times at most.
+  {
+    const meta = document.querySelector('meta[name="viewport"]'), cover = meta.content;
+    const top = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-top")) || 0;
+    const upright = () => innerWidth < innerHeight, whole = matchMedia("(display-mode: fullscreen)");
+    let strip = 0, placed = top(), tries = 0, timer = 0;
+    const note = () => { // (the strip as it is; the picture put under it: it can change with no resize told)
+      if (upright() && top()) strip = top();
+      if (top() !== placed) { placed = top(); if (touch && started) placePad(); }
+    };
+    const lost = () => upright() && !top() && (strip > 0 || (whole.matches && innerHeight < screen.height - 8));
+    const look = () => {
+      timer = 0;
+      if (document.hidden) return;
+      note();
+      if (!lost() || tries >= 5) return;
+      tries++;
+      meta.content = cover.replace("viewport-fit=cover", "viewport-fit=auto");
+      setTimeout(() => { meta.content = cover; timer = setTimeout(look, 400 * tries); }, 80);
+    };
+    const back = () => { if (document.hidden) { note(); return; } if (timer) return; tries = 0; timer = setTimeout(look, 150); };
+    document.addEventListener("visibilitychange", back);
+    addEventListener("pageshow", back);
+    addEventListener("focus", back);
+    addEventListener("resize", note);
+    note();
+  }
   // The touches on the picture: one finger's way, or two brought together or apart (once a gesture).
   function watchTouches() {
     const send = (what, x, y) => {
