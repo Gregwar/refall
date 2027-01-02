@@ -682,7 +682,7 @@ private:
     int rate_ = Menu::RATE_60, rateWanted_ = Menu::RATE_60;
     double rateAt_ = 0, work_ = 0;
     int calm_ = 0, interval_ = 1;
-    bool light120_ = false;
+    bool light120_ = false, rateAsked_ = false;
     std::chrono::steady_clock::time_point freeAt_{};
     bool pacedByRate() {
         const auto now = std::chrono::steady_clock::now();
@@ -713,15 +713,16 @@ private:
         }
         return halves;
     }
-    // The menu's choice, once it rests for a moment (the screen goes black for a second or two as it changes).
+    // The menu's choice, at once as the game starts, else once it rests for a moment (the screen goes black for a second or two
+    // as it changes).
     void followRate() {
-        if (menu_.frameRate() != rateWanted_) { rateWanted_ = menu_.frameRate(); rateAt_ = runTime_ + 0.9; }
+        if (menu_.frameRate() != rateWanted_) { rateWanted_ = menu_.frameRate(); rateAt_ = rateAsked_ ? runTime_ + 0.9 : 0; rateAsked_ = true; }
         if (rateWanted_ == rate_ || runTime_ < rateAt_) return;
         const bool was = rate_ != Menu::RATE_60, on = rateWanted_ != Menu::RATE_60;
         if (was != on && !xboxScreen120(on) && on) {
             xboxScreen120(false);
             menu_.setFrameRate(Menu::RATE_60);
-            menu_.note(menu_.screen(), "THIS SCREEN HAS NO 120 HZ");
+            if (menuUp() && menu_.screen() == Menu::GRAPHICS) menu_.note(Menu::GRAPHICS, "THIS SCREEN HAS NO 120 HZ"); // (just chosen)
             rateWanted_ = rate_ = Menu::RATE_60;
             return;
         }
@@ -2207,12 +2208,12 @@ int App::run() {
     lib_.setSampleRate(audio_.sampleRate());
     lib_.setShuffle(opt_.shuffle);
     menu_.init(&campaign_, &progress_);
-    // Test hook: REFALL_TEST_RATE=1 (120), 2 (unlocked): OPTIONS > GRAPHICS > FRAME RATE set so (the Xbox)
-    if (const char* r = std::getenv("REFALL_TEST_RATE")) menu_.setFrameRate(std::atoi(r));
     if (Menu::Place pl; opt_.keptOptions && Menu::loadPlace(slots_.globalPlacePath(), pl)) { // (before any world is made: it asks for GRAPHICS)
         menu_.restoreOptions(pl);
         gfx::set(menu_.graphics());
     }
+    // Test hook: REFALL_TEST_RATE=0 (60), 1 (120), 2 (unlocked): OPTIONS > GRAPHICS > FRAME RATE set so (the Xbox)
+    if (const char* r = std::getenv("REFALL_TEST_RATE")) menu_.setFrameRate(std::atoi(r));
     if (mode_ != MODE_MENU && opt_.stage.empty() && !viewer_ && !opt_.menuEnabled) { // the menu's sessions (and --stage, the viewer) scan their own songs
         lib_.scan(opt_.paths);
         std::printf("[app] %zu songs found\n", lib_.size());

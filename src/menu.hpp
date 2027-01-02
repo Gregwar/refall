@@ -142,6 +142,7 @@ public:
         int dropFrame = -1, dropBlocks = -1; // OPTIONS > EXPERIENCE > DROP INDICATOR, DROP BLOCKS: 0 off, 1 on (-1: never chosen: the indicator off, the blocks on)
         int light = -1;         // OPTIONS > MENU > COLORS: 0 dark, 1 light
         int stats = -1;         // OPTIONS > GRAPHICS > STATS: 0 off, 1 on
+        int rate = -1;          // OPTIONS > GRAPHICS > FRAME RATE (the Xbox): RATE_..., -1 never chosen
         int freeMode = -1;
         std::string oneWorld, oneVariant;
         // free play's worlds and variants switched off, each mode its own, by their ids ("a,b": one it doesn't know yet is on)
@@ -149,7 +150,7 @@ public:
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
-                   freeMode == o.freeMode && oneWorld == o.oneWorld && oneVariant == o.oneVariant && variantsOff == o.variantsOff && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && dropFrame == o.dropFrame && dropBlocks == o.dropBlocks && light == o.light && stats == o.stats && playlist == o.playlist && voyage == o.voyage;
+                   freeMode == o.freeMode && oneWorld == o.oneWorld && oneVariant == o.oneVariant && variantsOff == o.variantsOff && worldsOff == o.worldsOff && music == o.music && sounds == o.sounds && graphics == o.graphics && handling == o.handling && shake == o.shake && beatShake == o.beatShake && dropFrame == o.dropFrame && dropBlocks == o.dropBlocks && light == o.light && stats == o.stats && rate == o.rate && playlist == o.playlist && voyage == o.voyage;
         }
         bool operator!=(const Place& o) const { return !(*this == o); }
     };
@@ -174,7 +175,7 @@ public:
     // them, in the worlds light enough; as many as the machine can. On trial: not kept, each start is at 60 again.
     enum { RATE_60, RATE_120, RATE_FREE, RATES };
     int frameRate() const { return rate_; }
-    void setFrameRate(int r) { rate_ = std::clamp(r, 0, RATES - 1); }
+    void setFrameRate(int r) { rate_ = std::clamp(r, 0, RATES - 1); } // (held so, the player's choice kept as it was)
     int wellShake() const { return shake_; }                // OPTIONS > EXPERIENCE > WELL SHAKE
     int beatShake() const { return beatShake_; }           // OPTIONS > EXPERIENCE > SHAKE ON BEAT
     // OPTIONS > EXPERIENCE > DROP INDICATOR: a ring and a thick frame round the well tell the drop (DropRings); DROP BLOCKS: so do the
@@ -404,7 +405,12 @@ private:
     static constexpr int GFX_ITEMS = 6;
     int stats_ = 0;
     static bool rates(); // (the Xbox: a seventh row, FRAME RATE)
+#ifdef REFALL_XBOX
+    int rate_ = RATE_120;
+#else
     int rate_ = RATE_60;
+#endif
+    int rateChosen_ = -1; // (what is saved)
     gfx::Settings gfx_;
     int gfxSel_ = 0;
     // the experience's page: how much the well shakes, by the drop's beats too, the drop's indicator, its blocks (left /

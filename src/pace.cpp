@@ -301,6 +301,7 @@ constexpr Cost COSTS[] = {
 constexpr double PROBE_S = 0.194;     // the probe's pass on the Series S, ms
 constexpr double WANTED = 12.0;      // what a frame should take the GPU at most, ms, of the 16.7
 constexpr double TOO_MUCH = 13.4;    // more, and it goes a level down
+constexpr double AT_MOST = 15.2;     // what still holds 60 a second, where going down doesn't help
 // Where a level starts: lighter than that when its world's resolution alone can give it and stays close to the screen's (the
 // upscaling hides it), for what a song's heaviest moments and another machine's memory add; what is wanted at most, else.
 constexpr double EASY = 8.5;
@@ -311,8 +312,9 @@ void WorldPace::measure(int width, int height) {
     gpu_ = gfx::gpuName();
     fresh_ = std::getenv("REFALL_PACE_FRESH") != nullptr;
     file_ = (platform::appDataDir() / "gpu-pace.tsv").string();
-    // Lines: "gpu <name> <ms of a pass>", "at <world> <level>", "ready <version> <world>"
+    // Lines: "gpu <name> <ms of a pass>", "rules 2" (without it: levels learnt by an older version, which could go down for nothing: forgotten), "at <world> <level>", "ready <version> <world>"
     double pass = 0;
+    bool rules = false;
     const std::string build = __DATE__ " " __TIME__;
     if (!fresh_) {
         std::ifstream f(file_);
@@ -327,7 +329,8 @@ void WorldPace::measure(int width, int height) {
             if (c.size() >= 3 && c[0] == "gpu") {
                 if (c[1] != gpu_) break; // (another GPU: nothing of it holds)
                 pass = std::atof(c[2].c_str());
-            } else if (c.size() >= 3 && c[0] == "at") known_[c[1]].level = std::atoi(c[2].c_str());
+            } else if (c.size() >= 2 && c[0] == "rules") rules = c[1] == "2";
+            else if (rules && c.size() >= 3 && c[0] == "at") known_[c[1]].level = std::atoi(c[2].c_str());
             else if (c.size() >= 3 && c[0] == "ready" && c[1] == build) prepared_.insert(c[2]);
         }
     }
@@ -375,6 +378,7 @@ void WorldPace::start(const char* world, bool scalable) {
     world_ = world;
     before_ = 0;
     stuck_ = over_ = 0;
+    settled_ = false;
     apply(k);
     if (scene < 1.f || whole < 1.f) std::printf("[pace] %s starts at level %d: its scene x%.2f, the whole x%.2f\n", world, k.level, scene, whole);
 }
@@ -393,16 +397,30 @@ void WorldPace::update(double now, const char* world, bool busy, FramePace& pace
     Known& k = known_[world_];
     if (before_ > 0) { // the first look after a step down: did it help?
         // (its geometry, not its pixels: on, but by one level at a time, a few times)
-        if (gpu > 0.95 * before_ && gpu > TOO_MUCH) stuck_++;
+        if (gpu > 0.95 * before_ && gpu > TOO_MUCH) {
+            stuck_++;
+            if (gpu < AT_MOST) { // (the 60 a second hold as it is: its fineness back, and left alone until the next song)
+                k.level = from_;
+                settled_ = true;
+                before_ = 0;
+                changed_ = now;
+                apply(k);
+                std::printf("[pace] %s: no lighter so (GPU %.1f ms), its scene back to x%.2f\n", world, gpu, scene);
+                save();
+                return;
+            }
+        }
         before_ = 0;
     }
     // (twice in a row: another program may take the GPU for a tenth of a second)
+    if (settled_ && gpu < AT_MOST) return;
     over_ = gpu > TOO_MUCH || pace.lateness() > (gpu > 8.0 ? 0.3 : 0.7) ? over_ + 1 : 0;
     if (over_ < 2 || k.level >= levels(k.scalable) || stuck_ > 3) return;
     over_ = 0;
     int l = k.level + 1;
     while (stuck_ == 0 && l < levels(k.scalable) && gpu * pixels(l, k.scalable) / pixels(k.level, k.scalable) > WANTED) l++;
     before_ = gpu;
+    from_ = k.level;
     k.level = l;
     changed_ = now;
     apply(k);
@@ -431,7 +449,7 @@ void WorldPace::setPrepared(const char* world) {
 void WorldPace::save() const {
     if (fresh_ || file_.empty()) return;
     std::ofstream f(file_);
-    f << "gpu\t" << gpu_ << '\t' << g_probe.passMs << '\n';
+    f << "gpu\t" << gpu_ << '\t' << g_probe.passMs << "\nrules\t2\n";
     for (const auto& [u, k] : known_)
         if (k.level >= 0) f << "at\t" << u << '\t' << k.level << '\n';
     for (const std::string& u : prepared_) f << "ready\t" << __DATE__ " " __TIME__ << '\t' << u << '\n';

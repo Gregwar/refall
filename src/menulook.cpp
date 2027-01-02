@@ -43,7 +43,7 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
 #endif
                 {"GPU", "GRAPHICS CARD TO USE", GPU[g.gpu]},
                 {"STATS", "SHOW THE FRAME RATE", m.stats_ ? "ON" : "OFF", !m.stats_}};
-        static const char* RATE[] = {"60", "120 (TEST)", "UNLOCKED (TEST)"};
+        static const char* RATE[] = {"60", "120", "UNLOCKED"};
         if (Menu::rates()) rows.push_back({"FRAME RATE", "MAXIMUM FRAMES PER SECOND", RATE[m.rate_]});
         return rows;
     }

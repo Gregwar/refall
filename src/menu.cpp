@@ -206,6 +206,7 @@ Menu::Place Menu::place() const {
     p.dropBlocks = dropBlocks_;
     p.light = light_ ? 1 : 0;
     p.stats = stats_;
+    p.rate = rateChosen_;
     return p;
 }
 
@@ -220,6 +221,7 @@ void Menu::restoreOptions(const Place& p) {
     if (p.dropBlocks >= 0) dropBlocks_ = p.dropBlocks;
     if (p.light >= 0) light_ = p.light != 0;
     if (p.stats >= 0) stats_ = p.stats;
+    if (p.rate >= 0) rate_ = rateChosen_ = p.rate;
 }
 
 void Menu::restore(const Place& p, bool difficulties) {
@@ -295,6 +297,7 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "shake-beats") p.beatShake = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k == "menu-light") p.light = std::atoi(v.c_str()) != 0;
         else if (k == "stats") p.stats = std::atoi(v.c_str()) != 0;
+        else if (k == "frame-rate") p.rate = std::clamp(std::atoi(v.c_str()), 0, RATES - 1);
         else if (k == "handling-das") p.handling.das = std::atoi(v.c_str());
         else if (k == "handling-arr") p.handling.arr = std::atoi(v.c_str());
         else if (k == "handling-dcd") p.handling.dcd = std::atoi(v.c_str());
@@ -323,6 +326,7 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
                  p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.oneWorld.empty() ? "vanilla" : p.oneWorld.c_str(), p.oneVariant.c_str(), p.variantsOff[0].c_str(), p.worldsOff[0].c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu,
                  p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.handling.lcd, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake, p.dropFrame, p.dropBlocks, p.light > 0 ? 1 : 0, p.stats > 0 ? 1 : 0);
+    if (p.rate >= 0) std::fprintf(f, "frame-rate\t%d\n", p.rate);
     for (size_t i = 1; i < FREE_MODE_COUNT; i++) std::fprintf(f, "free-universes-off-%d\t%s\nfree-variants-off-%d\t%s\n", (int)i, p.worldsOff[i].c_str(), (int)i, p.variantsOff[i].c_str());
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
@@ -690,6 +694,7 @@ Menu::Choice Menu::step(const Input& in, float dt) {
             static const int COUNT[] = {gfx::AA_COUNT, 3, 3, 4, 3, 2, RATES};
             int* v[] = {&gfx_.aa, &gfx_.shadows, &gfx_.effects, &gfx_.resolution, &gfx_.gpu, &stats_, &rate_};
             *v[gfxSel_] = (*v[gfxSel_] + step + COUNT[gfxSel_]) % COUNT[gfxSel_];
+            if (v[gfxSel_] == &rate_) rateChosen_ = rate_;
         }
         if (back) { open(OPTIONS); optSel_ = 2; }
         break;

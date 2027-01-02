@@ -78,6 +78,7 @@ private:
     std::string world_;
     bool fresh_ = false;    // (testing: nothing read nor kept)
     double before_ = 0, changed_ = 0, looked_ = 0;
-    int stuck_ = 0, over_ = 0;
+    int stuck_ = 0, over_ = 0, from_ = 0; // (from_: the level before the last step down)
+    bool settled_ = false; // (a step down was no use in this song)
 };
 #endif
