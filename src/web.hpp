@@ -71,7 +71,7 @@ float cssPx();       // the canvas's pixels in a CSS pixel
 Pointer& pointer();
 bool slowPressed(); // the pad's SLOW (the bonus), since last asked
 enum TouchMode { TOUCH_HOME, TOUCH_MENU, TOUCH_PLAY, TOUCH_BREAK, TOUCH_PAUSE, TOUCH_WORD }; // (home: the screens with a corner free for the full screen's button; word: CLEARED across the screen)
-void setTouchMode(TouchMode m, bool slowReady, bool skips, bool idle, bool trying); // (trying: HANDLING's small well, SLOW's key a BACK; idle: on the title or in OPTIONS, no game under it: the page may reload; slowReady: the bonus full, its button lit; skips: the next song can be asked for)
+void setTouchMode(TouchMode m, bool slowReady, bool skips, bool idle, bool trying, int ground); // (ground: what the page is painted around the picture, by a phone's camera: 0 black, 1 as the dark menu, 2 as the light one; trying: HANDLING's small well, SLOW's key a BACK; idle: on the title or in OPTIONS, no game under it: the page may reload; slowReady: the bonus full, its button lit; skips: the next song can be asked for)
 
 } // namespace web
 #endif

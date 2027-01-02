@@ -163,6 +163,7 @@ public:
     void resetPlace();
     void setInput(const Input* in) { input_ = in; } // (the gamepad page shows its remap)
     bool music() const { return music_; } // the menu's music wanted (OPTIONS > MENU > MUSIC)
+    bool light() const { return light_; } // (OPTIONS > MENU > COLORS)
     bool sounds() const { return sounds_; } // its small sounds wanted (OPTIONS > MENU > SOUNDS)
     // What the last update() has to be heard for (menusfx.hpp), once; nothing when they are off.
     std::vector<MenuSound> takeSounds() { return std::exchange(heard_, {}); }

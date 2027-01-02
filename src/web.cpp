@@ -266,9 +266,10 @@ EM_JS(double, refall_css_px, (), {
     const c = Module.canvas;
     return c && c.clientWidth ? c.width / c.clientWidth : 1;
 });
-EM_JS(void, refall_touch_mode, (int mode, int ready, int skips, int idle, int trying), {
+EM_JS(void, refall_touch_mode, (int mode, int ready, int skips, int idle, int trying, int ground), {
     if (window.refallTouchMode) window.refallTouchMode(mode, !!ready, !!skips, !!trying);
     window.refallIdle = !!idle;
+    document.body.style.backgroundColor = ground === 2 ? "#f6f5fb" : ground ? "#05040d" : "#000";
     if (window.refallUpdate) window.refallUpdate.take();
 });
 EM_JS(int, refall_update_state, (), { return window.refallUpdate ? window.refallUpdate.state() : -1; });
@@ -285,12 +286,12 @@ float menuLeft() { return g_menuLeft; }
 float cssPx() { return (float)refall_css_px(); }
 Pointer& pointer() { return g_pointer; }
 bool slowPressed() { return std::exchange(g_slowPressed, false); }
-void setTouchMode(TouchMode m, bool slowReady, bool skips, bool idle, bool trying) {
+void setTouchMode(TouchMode m, bool slowReady, bool skips, bool idle, bool trying, int ground) {
     static int was = -1;
-    const int now = (int)m * 16 + (slowReady ? 1 : 0) + (skips ? 2 : 0) + (idle ? 4 : 0) + (trying ? 8 : 0);
+    const int now = (int)m * 64 + ground * 16 + (slowReady ? 1 : 0) + (skips ? 2 : 0) + (idle ? 4 : 0) + (trying ? 8 : 0);
     if (now == was) return;
     was = now;
-    refall_touch_mode((int)m, slowReady ? 1 : 0, skips ? 1 : 0, idle ? 1 : 0, trying ? 1 : 0);
+    refall_touch_mode((int)m, slowReady ? 1 : 0, skips ? 1 : 0, idle ? 1 : 0, trying ? 1 : 0, ground);
 }
 
 bool g_loading = false; // LOADING shown (a world made, its first frames): its frames' times not counted

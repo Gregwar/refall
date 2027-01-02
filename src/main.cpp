@@ -3432,7 +3432,7 @@ void App::touchFrame() {
     const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::EXPERIENCE || sc == Menu::MENU || sc == Menu::HANDLING;
     const bool quiet = waiting || game_.over() || ending_ != END_NONE || pendingWorld_.index >= 0 || (break_ != BREAK_OFF && !(break_ == BREAK_IN && breakT_ > IN_SHOW));
     web::setTouchMode(menuUp() ? menu_.trying() ? M::TOUCH_PLAY : (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : break_ == BREAK_OUT && word_.on() ? M::TOUCH_WORD : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
-                      !menuUp() && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1, mode_ == MODE_MENU && (sc == Menu::TITLE || sc == Menu::OPTIONS), menuUp() && menu_.trying());
+                      !menuUp() && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1, mode_ == MODE_MENU && (sc == Menu::TITLE || sc == Menu::OPTIONS), menuUp() && menu_.trying(), menuUp() ? menu_.light() ? 2 : 1 : 0);
     if (px <= 0.f) return;
     Pointer& p = web::pointer();
     float x = 0, y = 0;
