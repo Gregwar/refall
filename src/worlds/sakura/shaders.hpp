@@ -219,32 +219,49 @@ uniform vec3 uInk;
 uniform vec3 uPaper;
 uniform vec4 uBridge; // the stack's plain color in a change of world, how far
 )" DROP_TURN_GLSL R"(
-// A cell, filling its square: a strong ink outline (two that touch share it), a pale smooth face, a low bevel hatched with the
-// pen on its left and along its foot, a line of light round the face.
+// A cell, filling its square: a thick ink outline (two that touch share it), a wide bevel whose inner edge is drawn by hand,
+// dark and hatched with the pen on its left and along its foot, a face of grainy wash, hatched too on some.
 vec4 block() {
     float S = vP.x, px = 1.0 / S;
     vec2 p = vUv, c = p - 0.5, seed = vec2(vP.y * 0.137, vP.y * 0.291);
     vec4 g = texture(uGrain, p * 0.17 + seed);
-    float soft = texture(uGrain, p * 0.05 + seed.yx).b;
-    vec2 b = abs(c) - (0.5 - 0.055);
-    float edge = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.055; // (< 0 inside the cell)
-    float line = max(0.030, 1.0 * px), a = clamp(-edge * S + 0.5, 0.0, 1.0);
+    float soft = texture(uGrain, p * 0.05 + seed.yx).b, own = fract(vP.y * 0.381 + 0.13);
+    vec2 q = abs(c);
+    float a = clamp((0.5 - max(q.x, q.y)) * S + 0.5, 0.0, 1.0);
     vec3 to = turned(vC.rgb, vP.z, 0.25 + 0.55 * length(c) + 0.55 * (soft - 0.35), 0.0);
-    float in0 = -edge - line, ring = 0.125;
-    float onRing = 1.0 - smoothstep(ring - 0.5 * px, ring + 0.5 * px, in0);
-    vec3 face = to * (1.0 + 0.09 * (soft - 0.4) + 0.04 * (g.g - 0.5));
-    face = mix(face, face + (vec3(1.0) - face) * 0.22, smoothstep(0.75, 0.0, length(p - vec2(0.36, 0.34))));
-    // the bevel: its four sides, mitred: the light from the upper right
-    bool flat1 = abs(c.x) > abs(c.y);
-    float side = flat1 ? (c.x < 0.0 ? -0.55 : 0.10) : (c.y < 0.0 ? 0.55 : -1.0);
-    vec3 bevel = side > 0.0 ? mix(to, vec3(1.0, 0.985, 0.94), 0.34 * side) : to * (1.0 + 0.17 * side);
-    float u = (p.x + p.y) * 11.0 + 0.4 * soft, stroke = abs(fract(u) - 0.5) / 11.0 * 0.7071 * S;
-    bevel *= 1.0 - (side < 0.0 ? 0.36 * (0.55 - 0.45 * side) : 0.0) * clamp(1.0 - stroke, 0.0, 1.0);
+    // the outline: thick, its inner corners round, its width a little the hand's
+    float wob = texture(uGrain, p * 0.021 + seed).b - 0.4;
+    vec2 b = q - (0.5 - 0.09);
+    float in0 = 0.09 - length(max(b, 0.0)) - min(max(b.x, b.y), 0.0) - max(0.034 + 0.018 * wob, 1.0 * px);
+    // the face: its sides bowed in a little, uneven
+    bool flank = q.x > q.y;
+    float along = flank ? c.y : c.x, k = flank ? (c.x < 0.0 ? 0.0 : 1.0) : (c.y < 0.0 ? 2.0 : 3.0);
+    float hand = texture(uGrain, vec2(along * 0.06 + 0.23 * k, 0.37 * k) + seed).b - 0.4;
+    float ring = 0.145 + 0.020 * (1.0 - 9.0 * along * along) + 0.040 * hand;
+    float inFace = in0 - ring, onRing = clamp(0.5 - inFace * S, 0.0, 1.0);
+    float wash = 1.0 + 0.13 * (soft - 0.4) + 0.13 * (g.g - 0.5) + 0.05 * (g.r - 0.5);
+    vec3 face = to * wash;
+    face = mix(face, vec3(1.0, 0.99, 0.95), 0.08 * smoothstep(0.5, 0.0, length(p - vec2(0.45, 0.40))));
+    // the bevel, the light from above
+    float deep = smoothstep(0.15, 1.0, in0 / ring); // (it sinks toward the face)
+    float lit = flank ? (c.x < 0.0 ? mix(1.0, 0.72, deep) : mix(1.04, 0.80, deep)) : (c.y < 0.0 ? mix(1.05, 0.96, deep) : mix(0.98, 0.72, deep));
+    vec3 bevel = to * lit * (1.0 + 0.16 * (soft - 0.4) + 0.14 * (g.g - 0.5));
+    if (!flank && c.y < 0.0) bevel = mix(bevel, vec3(1.0, 0.99, 0.95), 0.10);
+    // the pen's hatching
+    float u = (p.x + p.y) * 12.0 + 1.1 * soft, stroke = clamp(1.15 - abs(fract(u) - 0.5) / 12.0 * 0.7071 * S, 0.0, 1.0);
+    stroke *= 0.65 + 0.7 * texture(uGrain, vec2(floor(u) * 0.071, vP.y * 0.13 + p.x * 0.05)).a;
+    stroke = clamp(stroke, 0.0, 1.0) * mix(0.55, 1.0, smoothstep(36.0, 90.0, S)); // (small, its strokes run together: lighter)
+    bevel *= 1.0 - (flank ? (c.x < 0.0 ? 0.27 : 0.07) : (c.y < 0.0 ? 0.0 : 0.30)) * clamp(stroke, 0.0, 1.0);
+    float over = step(own, 0.34) * smoothstep(0.18, 0.55, (1.0 - p.x) * 0.55 + p.y * 0.55 - 0.30 + 0.25 * (soft - 0.4));
+    face *= 1.0 - 0.20 * over * clamp(stroke, 0.0, 1.0);
     vec3 col = mix(face, bevel, onRing);
-    float rim = clamp(1.0 - abs(in0 - ring) * S / max(0.9, 0.022 * S), 0.0, 1.0);
-    col = mix(col, mix(to, vec3(1.0, 0.99, 0.96), 0.62), 0.75 * rim);
-    col *= 1.0 - 0.20 * clamp(1.0 - abs(in0 - ring + 0.030) * S / 0.8, 0.0, 1.0) * (side < 0.0 ? 1.0 : 0.5);
-    col = mix(mix(col * 0.2, uInk, 0.85), col, clamp(in0 * S + 0.5, 0.0, 1.0));
+    // the face's edge: a light along its top and its right, a darker line on the other sides; the mitres
+    float rim = clamp(1.0 - abs(inFace + 0.012) * S / max(1.0, 0.016 * S), 0.0, 1.0);
+    bool light = flank ? c.x > 0.0 : c.y < 0.0;
+    col = light ? mix(col, mix(to, vec3(1.0, 0.99, 0.95), 0.65), 0.45 * rim) : col * (1.0 - 0.14 * rim);
+    float mitre = clamp(1.0 - abs(q.x - q.y) * 0.7071 * S / max(0.9, 0.010 * S), 0.0, 1.0);
+    col *= 1.0 - 0.14 * mitre * onRing;
+    col = mix(mix(col * 0.15, uInk, 0.90), col, clamp(in0 * S + 0.5, 0.0, 1.0));
     col = mix(col, uBridge.rgb, uBridge.w);
     if (vP.w > 0.0) { // wiped by a broad brush: its front ragged by the bristles
         float bristle = texture(uGrain, vec2(vPx.x / 900.0, vPx.y / 46.0)).b, front = vP.w * 1.7 - 0.35;
