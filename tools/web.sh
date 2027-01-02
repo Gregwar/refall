@@ -29,11 +29,11 @@ cp data/icon.png "$site/icon.png"
 # the cover's logo, as large as a phone's screen shows it
 [ -f "$site/logo.png" ] && [ "$site/logo.png" -nt tools/logo.py ] ||
   python3 -c "import sys; sys.path.insert(0, 'tools'); import logo; logo.icon(1080).save('$site/logo.png', optimize=True)"
-# the app's icons (installed: 192 and 512 px, and a maskable one, the planet inside the circle Android may cut)
+# the app's icons (installed: 192 and 512 px, and a maskable one on the menu's nebula's light tone, the planet inside the circle Android may cut)
 [ -f "$site/icon-maskable.png" ] && [ "$site/icon-maskable.png" -nt tools/logo.py ] ||
-  python3 -c "import sys; sys.path.insert(0, 'tools'); import logo; from PIL import Image
+  python3 -c "import sys; sys.path.insert(0, 'tools'); import logo
 logo.icon(192).save('$site/icon-192.png'); logo.icon(512).save('$site/icon-512.png')
-m = Image.new('RGBA', (512, 512), (0, 0, 0, 255)); m.alpha_composite(logo.icon(368), (72, 72)); m.save('$site/icon-maskable.png')"
+logo.app_icon(512).convert('RGB').save('$site/icon-maskable.png', optimize=True)"
 # the service worker (the threads' headers on static hosts, the game kept for offline play and installing), stamped
 # with this build's files: a new build is a new version
 version=$(cat build-web/refall.js build-web/refall.wasm build-web/refall.data web/index.php web/manifest.webmanifest "$site"/icon*.png "$site/logo.png" | sha1sum | cut -c1-12)

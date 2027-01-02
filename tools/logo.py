@@ -205,6 +205,20 @@ def icon(N):
     return _shrink(_render(scene, n, n, 0.5 * n, 0.5 * n, 0.49 * n / scene.reach), (N, N))
 
 
+def app_icon(N):
+    """A phone's icon, to the edges of its square: the planet on the lightest tone of the dark menu's nebula (src/menunebula.cpp:
+    blue violet to plum, twice as far from its ground, seen that small), inside the circle Android may cut."""
+    g = np.clip(0.5 + 0.42 * ((np.arange(N) + 0.5) / N * 2 - 1), 0, 1)
+    g = (g * g * (3 - 2 * g))[None, :, None]
+    tint = np.array([0.018, 0.020, 0.050]) * (1 - g) + np.array([0.040, 0.012, 0.036]) * g
+    rgb = np.array([0.0196, 0.0157, 0.0510]) + tint * 4.0 * 1.3
+    dither = np.random.default_rng(1).random((N, N, 1))  # (no steps along it)
+    im = Image.fromarray((rgb * 255 + dither).astype(np.uint8), "RGB").convert("RGBA")
+    n = round(N * 0.72)
+    im.alpha_composite(icon(n), ((N - n) // 2, (N - n) // 2))
+    return im
+
+
 def readme():
     """The README's: 640 x 440, the word in the planet's blue."""
     ss = SS

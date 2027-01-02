@@ -37,7 +37,7 @@ if (PHP_SAPI === 'cli-server') {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Refall</title>
 <link rel="icon" href="icon.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-maskable.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
