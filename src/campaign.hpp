@@ -19,6 +19,8 @@ const char* difficultyName(int d); // "EASY", "NORMAL", "HARD", "EXPERT", "MASTE
 // Free play: the gravity multiplier of each difficulty (on every level's speed); HARD is the game as it was, EXPERT
 // 1.4 times it, MASTER too (from the top level).
 float freePlayMultiplier(int d);
+// And the velocity its fall is worked out from, at the level's: on EASY and NORMAL it climbs slower from level to level.
+float freePlayVelocity(float velocity, int d);
 // "easy" / "normal" / "hard" / "expert" / "master" (any case, or e/n/h/x/c) or a number (the multiplier itself, e.g. 0.7): false if
 // neither.
 // A number sets *mul and *d to the nearest difficulty; a name sets *d and its multiplier.

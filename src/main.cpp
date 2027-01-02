@@ -1348,7 +1348,7 @@ void App::updateGravity(double songTime, float dt) {
     const float clipVel = clipRamp("REFALL_CLIP_VELOCITY", songTime, 0.f);
     if (clipVel > 0.f) v = std::clamp(clipVel, 1.f, Game::MAX_VELOCITY);
     gravityV_ = v;
-    const float diff = Game::speedDifficulty(v);
+    const float diff = Game::speedDifficulty(freeLevels ? freePlayVelocity(v, freeDiff_) : v);
     // Hyperdrop (20G, HARD and EXPERT only): from velocity TWENTY_G on (EXPERT: TWENTY_G_EXPERT), in a drop (and at the
     // top velocity, in a chorus too), a piece falls to the stack the moment it appears; the rest of the song keeps a
     // visible fall. On HARD the last levels have some, on EXPERT those from the 27th on; free play has it from
@@ -1709,10 +1709,10 @@ void App::drawCardDifficulty() {
     }
     for (int d = 0; d < DIFF_COUNT; d++)
         s.speeds[d] = voyage ? carddiff::levelSpeed(campaign_.level(voyageRun_.level()), d)
-                             : carddiff::speed(d == DIFF_MASTER ? Game::MAX_VELOCITY : game_.velocity(), freePlayMultiplier(d));
-    s.speeds[s.diff] = carddiff::speed(voyage ? run_.velTo : game_.velocity(), speedMul_);
+                             : carddiff::speed(freePlayVelocity(d == DIFF_MASTER ? Game::MAX_VELOCITY : game_.velocity(), d), freePlayMultiplier(d));
+    s.speeds[s.diff] = carddiff::speed(voyage ? run_.velTo : freePlayVelocity(game_.velocity(), s.diff), speedMul_);
     if (voyage) carddiff::range(campaign_, s.diff, s.lo, s.hi);
-    else s.lo = carddiff::speed(s.diff == DIFF_MASTER ? Game::MAX_VELOCITY : 1.f, speedMul_), s.hi = carddiff::speed(Game::MAX_VELOCITY, speedMul_);
+    else s.lo = carddiff::speed(s.diff == DIFF_MASTER ? Game::MAX_VELOCITY : 1.f, speedMul_), s.hi = carddiff::speed(freePlayVelocity(Game::MAX_VELOCITY, s.diff), speedMul_);
     s.t = cardT_ - IN_CARD - 0.25f; // (after the title)
     s.out = smoothstepf(IN_SHRINK, IN_SHRINK + 0.35f, cardT_);
     int w, h;

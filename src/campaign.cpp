@@ -63,6 +63,11 @@ float freePlayMultiplier(int d) {
     return M[std::clamp(d, 0, DIFF_COUNT - 1)];
 }
 
+float freePlayVelocity(float velocity, int d) {
+    static const float K[] = {0.35f, 0.5f, 1.f, 1.f, 1.f};
+    return 1.f + (velocity - 1.f) * K[std::clamp(d, 0, DIFF_COUNT - 1)];
+}
+
 bool parseDifficulty(const std::string& s0, int* d, float* mul) {
     std::string s;
     for (char c : s0) s += (char)std::tolower((unsigned char)c);
