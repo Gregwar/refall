@@ -21,7 +21,7 @@ MenuLook::MenuLook(Menu& menu) : m(menu), p(menu.paint_) {}
 // ---- the view
 
 std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
-    if (s == Menu::GAMEPAD) return {{"REMAP", "CHOOSE WHAT EACH BUTTON DOES"}, {"RESTORE MAPPING", "BACK TO THE FIRST BUTTONS"}};
+    if (s == Menu::GAMEPAD) return {{"REMAP", "ASSIGN EACH BUTTON"}, {"RESTORE MAPPING", "RESET TO THE DEFAULT BUTTONS"}};
     if (s == Menu::GRAPHICS) {
         const gfx::Settings& g = m.gfx_;
         const bool ig = gfx::integrated();
@@ -31,33 +31,33 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
         static const char* GPU[] = {"AUTO", "PERFORMANCE", "POWER SAVING"};
         auto a = [](const char* val, bool isAuto, const char* picked) { return std::string(val) + (isAuto ? std::string(" (") + picked + ")" : ""); };
         std::vector<Row> rows{{"ANTI-ALIASING", "SMOOTHER EDGES", a(AA[g.aa], g.aa == 0, ig ? "MSAA 2X" : "MSAA 4X")},
-                {"SHADOWS", "LOW IS FASTER", a(LEVEL[g.shadows], g.shadows == 0, ig ? "LOW" : "HIGH")},
-                {"EFFECTS", "LOW IS FASTER", a(LEVEL[g.effects], g.effects == 0, ig ? "LOW" : "HIGH")},
+                {"SHADOWS", "SHADOW QUALITY", a(LEVEL[g.shadows], g.shadows == 0, ig ? "LOW" : "HIGH")},
+                {"EFFECTS", "EFFECTS QUALITY", a(LEVEL[g.effects], g.effects == 0, ig ? "LOW" : "HIGH")},
 #ifdef REFALL_WEB
-                {"RESOLUTION", "LOWER IS FASTER", a(RES[g.resolution], g.resolution == 0, "ADAPTIVE")},
+                {"RESOLUTION", "IMAGE SHARPNESS", a(RES[g.resolution], g.resolution == 0, "ADAPTIVE")},
 #else
-                {"RESOLUTION", "LOWER IS FASTER", a(RES[g.resolution], g.resolution == 0, "100%")},
+                {"RESOLUTION", "IMAGE SHARPNESS", a(RES[g.resolution], g.resolution == 0, "100%")},
 #endif
-                {"GPU", "ON A PC WITH TWO OF THEM", GPU[g.gpu]},
-                {"STATS", "FRAME RATE, IN A CORNER", m.stats_ ? "ON" : "OFF", !m.stats_}};
+                {"GPU", "GRAPHICS CARD TO USE", GPU[g.gpu]},
+                {"STATS", "SHOW THE FRAME RATE", m.stats_ ? "ON" : "OFF", !m.stats_}};
         static const char* RATE[] = {"60", "120 (TEST)", "UNLOCKED (TEST)"};
-        if (Menu::rates()) rows.push_back({"FRAME RATE", "FRAMES A SECOND", RATE[m.rate_]});
+        if (Menu::rates()) rows.push_back({"FRAME RATE", "MAXIMUM FRAMES PER SECOND", RATE[m.rate_]});
         return rows;
     }
     if (s == Menu::EXPERIENCE) {
         static const char* SHAKE[] = {"OFF", "LOW", "MEDIUM", "HIGH"};
         static const char* BEATS[] = {"OFF", "EVERY BEAT", "EVERY 2 BEATS"};
-        return {{"WELL SHAKE", "PIECES KNOCK THE WELL", SHAKE[m.shake_], m.shake_ == 0},
-                {"SHAKE ON BEAT", "THE WELL MOVES IN A DROP", BEATS[m.beatShake_], m.beatShake_ == 0 || m.shake_ == 0},
-                {"DROP INDICATOR", "A RING TELLS WHEN IT COMES", m.dropFrame() ? "ON" : "OFF", !m.dropFrame()},
-                {"DROP BLOCKS", "OTHER COLORS IN A DROP", m.dropBlocks() ? "ON" : "OFF", !m.dropBlocks()}};
+        return {{"WELL SHAKE", "SHAKES WHEN PIECES LAND", SHAKE[m.shake_], m.shake_ == 0},
+                {"SHAKE ON BEAT", "SHAKES DURING DROPS", BEATS[m.beatShake_], m.beatShake_ == 0 || m.shake_ == 0},
+                {"DROP INDICATOR", "SHOWS WHEN A DROP IS COMING", m.dropFrame() ? "ON" : "OFF", !m.dropFrame()},
+                {"DROP BLOCKS", "CHANGES BLOCK COLORS IN DROPS", m.dropBlocks() ? "ON" : "OFF", !m.dropBlocks()}};
     }
     if (s == Menu::MENU)
-        return {{"MUSIC", "PLAYED IN THE MENU", m.music_ ? "ON" : "OFF", !m.music_},
-                {"SOUNDS", "AS YOU MOVE AND CHOOSE", m.sounds_ ? "ON" : "OFF", !m.sounds_},
-                {"COLORS", "A DARK MENU OR A LIGHT ONE", m.light_ ? "LIGHT" : "DARK"}};
-    return {{"GAMEPAD", "WHAT EACH BUTTON DOES"}, {"HANDLING", "HOW HELD KEYS REPEAT"}, {"GRAPHICS", "QUALITY AND SPEED"}, {"EXPERIENCE", "SHAKES AND DROPS"},
-            {"MENU", "ITS MUSIC, SOUNDS AND COLORS"}};
+        return {{"MUSIC", "PLAY MUSIC IN THE MENU", m.music_ ? "ON" : "OFF", !m.music_},
+                {"SOUNDS", "PLAY SOUNDS IN THE MENU", m.sounds_ ? "ON" : "OFF", !m.sounds_},
+                {"COLORS", "DARK OR LIGHT THEME", m.light_ ? "LIGHT" : "DARK"}};
+    return {{"GAMEPAD", "REMAP THE BUTTONS"}, {"HANDLING", "TUNE HOW PIECES MOVE"}, {"GRAPHICS", "IMAGE QUALITY AND PERFORMANCE"}, {"EXPERIENCE", "SHAKE AND DROP EFFECTS"},
+            {"MENU", "MUSIC, SOUNDS AND COLORS"}};
 }
 
 void MenuLook::fill(int w, int h) {
