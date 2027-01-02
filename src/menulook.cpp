@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <initializer_list>
+#include <utility>
 
 #include "library.hpp"
 #include "text.hpp"
@@ -56,7 +58,7 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
         return {{"MUSIC", "PLAY MUSIC IN THE MENU", m.music_ ? "ON" : "OFF", !m.music_},
                 {"SOUNDS", "PLAY SOUNDS IN THE MENU", m.sounds_ ? "ON" : "OFF", !m.sounds_},
                 {"COLORS", "DARK OR LIGHT THEME", m.light_ ? "LIGHT" : "DARK"}};
-    return {{"GAMEPAD", "REMAP THE BUTTONS"}, {"HANDLING", "TUNE HOW PIECES MOVE"}, {"GRAPHICS", "IMAGE QUALITY AND PERFORMANCE"}, {"EXPERIENCE", "SHAKE AND DROP EFFECTS"},
+    return {{"GAMEPAD", "REMAP THE BUTTONS"}, {"HANDLING", "TUNE HOW PIECES MOVE"}, {"GRAPHICS", "QUALITY AND PERFORMANCE"}, {"EXPERIENCE", "SHAKE AND DROP EFFECTS"},
             {"MENU", "MUSIC, SOUNDS AND COLORS"}};
 }
 
@@ -531,6 +533,66 @@ void MenuLook::voyages(float a) {
     fade(1.f);
 }
 
+// Drawn on a box of 48 (`c` opaque: where two lines cross, a see-through one would show twice).
+void MenuLook::optionIcon(int i, float x, float y, float size, Col c) {
+    const float s = size / 48.f, lw = 2.6f * s;
+    const auto path = [&](std::initializer_list<std::pair<float, float>> q) {
+        for (auto b = q.begin(), e = b + 1; e != q.end(); ++b, ++e) line(x + b->first * s, y + b->second * s, x + e->first * s, y + e->second * s, lw, c);
+    };
+    const auto bend = [&](const float (&b)[8]) { // (a cubic Bezier curve)
+        constexpr int N = 10;
+        float px = b[0], py = b[1];
+        for (int k = 1; k <= N; k++) {
+            const float t = (float)k / N, u = 1.f - t, w0 = u * u * u, w1 = 3.f * u * u * t, w2 = 3.f * u * t * t, w3 = t * t * t;
+            const float qx = w0 * b[0] + w1 * b[2] + w2 * b[4] + w3 * b[6], qy = w0 * b[1] + w1 * b[3] + w2 * b[5] + w3 * b[7];
+            line(x + px * s, y + py * s, x + qx * s, y + qy * s, lw, c);
+            px = qx, py = qy;
+        }
+    };
+    const auto ring = [&](float cx, float cy, float r) { p.ring(X(x + cx * s), Y(y + cy * s), r * s * k, lw * k, c); };
+    switch (i) {
+    case 0: // a gamepad
+        path({{15, 13}, {33, 13}});
+        bend({33, 13, 41, 13, 44, 22, 45, 31});
+        bend({45, 31, 45.6f, 37, 39, 39, 35.5f, 34.5f});
+        path({{35.5f, 34.5f}, {32, 30}, {16, 30}, {12.5f, 34.5f}});
+        bend({12.5f, 34.5f, 9, 39, 2.4f, 37, 3, 31});
+        bend({3, 31, 4, 22, 7, 13, 15, 13});
+        path({{15, 18.5f}, {15, 25.5f}});
+        path({{11.5f, 22}, {18.5f, 22}});
+        disc(x + 31 * s, y + 24.5f * s, 2.f * s, c);
+        disc(x + 35 * s, y + 19.5f * s, 2.f * s, c);
+        break;
+    case 1: // blocks between two arrows
+        path({{18, 23}, {18, 11}, {30, 11}, {30, 23}});
+        path({{12, 23}, {36, 23}, {36, 35}, {12, 35}, {12, 23}});
+        path({{24, 23}, {24, 35}});
+        path({{7, 18}, {2, 23}, {7, 28}});
+        path({{41, 18}, {46, 23}, {41, 28}});
+        break;
+    case 2: // a screen, a landscape on it
+        p.rrectLine(X(x + 4 * s), Y(y + 8 * s), 40 * s * k, 27 * s * k, 3.5f * s * k, lw * k, c, 1.f);
+        path({{24, 35}, {24, 42}});
+        path({{17, 42}, {31, 42}});
+        path({{9, 29}, {18, 19}, {25, 26}, {30, 21}, {39, 29}});
+        ring(33, 15, 2.6f);
+        break;
+    case 3: // the well, shaking
+        path({{15, 7}, {15, 41}, {33, 41}, {33, 7}});
+        path({{15, 31}, {21, 31}, {21, 25}, {27, 25}, {27, 31}, {33, 31}});
+        for (const float d : {-1.f, 1.f}) {
+            bend({24 + 15 * d, 15, 24 + 16.8f * d, 20, 24 + 16.8f * d, 28, 24 + 15 * d, 33});
+            bend({24 + 20.4f * d, 19, 24 + 21.2f * d, 22.5f, 24 + 21.2f * d, 25.5f, 24 + 20.4f * d, 29});
+        }
+        break;
+    default: // a note
+        path({{17, 35}, {17, 11}, {38, 7}, {38, 30}});
+        path({{17, 18}, {38, 14}});
+        ring(12, 35, 5);
+        ring(33, 30, 5);
+    }
+}
+
 void MenuLook::options(float a) {
     pagePlane(cam_.now, rest(Menu::OPTIONS));
     fade(a);
@@ -563,9 +625,15 @@ void MenuLook::options(float a) {
         const float on = ease(6460 + i, i == v.row ? 1.f : 0.f, 14.f), y = top + (float)i * st, mid = y + 0.5f * tall, right = x + wide - pad;
         const Col ink = tone(0xffffff, in * lerpf(DIM, 1.f, on));
         card(x, y, wide, tall, on, in);
-        const float nw = text(REG, r.label, x + pad, y + lead + 0.72f * name, name, ink, -1, 0.08f);
-        const float most = 0.86f * name, vs = most * std::min(1.f, (right - x - pad - nw - 30.f) / std::max(1.f, width(F::JOSEFIN, r.value, most, 0.06f))), vw = width(F::JOSEFIN, r.value, vs, 0.06f);
-        fitText(REG, r.what, x + pad, y + tall - lead, 30.f, wide - 2 * pad - (r.value.empty() ? 0.f : vw + 24.f), ink, 0.05f);
+        float tx = x + pad; // (OPTIONS' own rows: after their drawing)
+        if (rowsScreen_ == Menu::OPTIONS) {
+            const float size = std::min(0.60f * tall, 82.f);
+            optionIcon(i, x + 34.f, mid - 0.5f * size, size, mixc(mixc(mixc(hex(0x15131f), hex(0xe9e6f2), menuLight), tone(0xffffff), DIM), GOLD, on));
+            tx = x + 34.f + size + 30.f;
+        }
+        const float nw = text(REG, r.label, tx, y + lead + 0.72f * name, name, ink, -1, 0.08f);
+        const float most = 0.86f * name, vs = most * std::min(1.f, (right - tx - nw - 30.f) / std::max(1.f, width(F::JOSEFIN, r.value, most, 0.06f))), vw = width(F::JOSEFIN, r.value, vs, 0.06f);
+        fitText(REG, r.what, tx, y + tall - lead, 30.f, right - tx - (r.value.empty() ? 0.f : vw + 24.f), ink, 0.05f);
         fade(a * in);
         value(r.value, right - vw, mid + 0.36f * vs, vs, on, r.off);
         hit(x, y - 0.5f * (st - tall), wide, st, Menu::T_ROW, i);

@@ -159,6 +159,7 @@ private:
     // a row's value, next to its name in another colour: right after it, or in a column just after the longest name of the list
     static constexpr float VALUE_GAP = 0.9f; // (in ems)
     void value(const std::string& s, float x, float y, float size, float on, bool off = false, F f = F::JOSEFIN);
+    void optionIcon(int i, float x, float y, float size, Col c); // OPTIONS' rows: a drawing in lines, its box's corner at (x, y)
     size_t warm_ = 0;
 
     // ---- what moves
