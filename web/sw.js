@@ -2,11 +2,11 @@
 // - the headers the game's threads need (a cross-origin isolated page), added to every response, for hosts that
 //   can't send them (static hosts such as GitHub Pages; PHP and Apache send their own, the same);
 // - the game kept on the device, so it starts offline and installs as an app: the page, refall.js / .wasm / .data
-//   and the icons stored when the worker installs (a new version of the site is a new worker: tools/web.sh stamps
+//   the logo and the icons stored when the worker installs (a new version of the site is a new worker: tools/web.sh stamps
 //   VERSION), each song stored the first time it is played (kept across versions).
 const VERSION = "dev";
 const SHELL = "refall-" + VERSION, SONGS = "refall-songs";
-const FILES = ["./", "refall.js", "refall.wasm", "refall.data", "icon.png", "icon-192.png", "icon-512.png",
+const FILES = ["./", "refall.js", "refall.wasm", "refall.data", "logo.png", "icon.png", "icon-192.png", "icon-512.png",
                "icon-maskable.png", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {

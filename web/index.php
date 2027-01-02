@@ -44,8 +44,8 @@ if (PHP_SAPI === 'cli-server') {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <script>
   // The service worker (sw.js): the headers the threads need where the server sent none (the page then reloads once
-  // under it), and the game kept on the device. A new version of the site waits until the next start; caught here
-  // before the game runs, it takes over at once (the page reloads to it).
+  // under it), and the game kept on the device. A new version of the site is fetched behind the page; the cover then
+  // shows UPDATE, which reloads the page to it (pressed before it is all there, as soon as it is).
   if ("serviceWorker" in navigator && isSecureContext) {
     const sw = navigator.serviceWorker, had = !!sw.controller;
     const reload = (why) => { if (sessionStorage.getItem("refall-reload") !== why) { sessionStorage.setItem("refall-reload", why); location.reload(); } };
@@ -56,12 +56,34 @@ if (PHP_SAPI === 'cli-server') {
     });
     sw.register("sw.js").then((reg) => {
       if (!crossOriginIsolated && sw.controller) reload("isolate");
-      const take = (w) => { if (w && !window.refallStarted && sw.controller) w.postMessage("skipWaiting"); };
-      take(reg.waiting);
-      reg.addEventListener("updatefound", () => {
-        const w = reg.installing;
-        w && w.addEventListener("statechange", () => { if (w.state === "installed") take(w); });
-      });
+      if (!had) return; // (a first visit: nothing older to replace)
+      let newer = null, wanted = false;
+      const button = () => document.getElementById("update");
+      const show = () => {
+        if (!button()) return;
+        button().hidden = !newer;
+        button().textContent = wanted ? "UPDATING..." : "UPDATE";
+      };
+      const take = () => { if (wanted && !window.refallStarted && newer && newer.state === "installed") newer.postMessage("skipWaiting"); };
+      const offer = (w) => {
+        if (!w) return;
+        newer = w;
+        w.addEventListener("statechange", () => {
+          if (w.state === "redundant" && newer === w) { newer = null; wanted = false; } // (not all of it came, or a newer one did)
+          show();
+          take();
+        });
+        show();
+      };
+      const ready = () => {
+        button().addEventListener("click", (e) => { e.stopPropagation(); wanted = true; show(); take(); });
+        show();
+      };
+      if (document.readyState === "loading") addEventListener("DOMContentLoaded", ready); else ready();
+      offer(reg.installing || reg.waiting);
+      reg.addEventListener("updatefound", () => offer(reg.installing));
+      // (a page left open: looked for again when it is back in front)
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && !window.refallStarted) reg.update().catch(() => {}); });
     }).catch((e) => console.warn("[web] service worker:", e));
   }
 </script>
@@ -86,6 +108,7 @@ if (PHP_SAPI === 'cli-server') {
   #cover .install { letter-spacing: .25em; font-size: 13px; padding: 10px 22px; border: 1px solid rgba(255,255,255,.45);
                     border-radius: 22px; opacity: .8; }
   #cover .install:hover { opacity: 1; background: rgba(255,255,255,.08); }
+  #cover .update { color: #ffcf6b; border-color: #ffcf6b; opacity: 1; }
   #cover .install[hidden] { display: none; }
   #cover.hidden { display: none; }
   /* the touch pad: on touch screens, in play and in the menus (which are touched directly too); laid out by placePad: a cross of four
@@ -122,8 +145,9 @@ if (PHP_SAPI === 'cli-server') {
 <div id="stage"></div>
 <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
 <div id="cover">
-  <img src="icon.png" alt=""><div class="title">REFALL</div>
+  <img src="logo.png" alt=""><div class="title">REFALL</div>
   <div class="go" id="status">LOADING...</div>
+  <div class="install update" id="update" hidden>UPDATE</div>
   <div class="install" id="install" hidden>INSTALL AS AN APP</div>
 </div>
 <div id="pad">
