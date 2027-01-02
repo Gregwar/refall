@@ -68,7 +68,7 @@ struct VariantDef {
 };
 const VariantDef VARIANTS[] = {
     // dusk: coral lamps against violet
-    {"TUNGSTEN", 0x685868, 0x867488, 0x7a78b4, 0xffcdb4, 0xd0bcff, 0xf4e6e6, 0xff9a7c, 0.85f,
+    {"DUSK", 0x685868, 0x867488, 0x7a78b4, 0xffcdb4, 0xd0bcff, 0xf4e6e6, 0xff9a7c, 0.85f,
      {0xffbfa4, 0xdccaff, 0xff8266, 0x6e4ce6, 0xfa5850, 0xa98eff, 0xe23e54}},
     // neon: hot magenta against cyan (complementary)
     {"NEON", 0x48505e, 0x6a7486, 0x5c6cb4, 0xffffff, 0xff7ae0, 0xdfe6f4, 0x7ae8ff, 0.85f,
@@ -1357,6 +1357,7 @@ const WorldEntry& world_lightsource() {
             std::vector<std::string> v;
             for (const VariantDef& x : VARIANTS) v.push_back(x.name);
             return v;
-        }()};
+        }(),
+        false, {{"TUNGSTEN", 0}}};
     return e;
 }
