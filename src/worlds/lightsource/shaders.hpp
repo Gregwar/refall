@@ -214,6 +214,11 @@ void main() {
         float air = cell.x >= 0 ? uRowT[cell.y] : 1.0; // (a cleared row opens on the air behind it as it burns)
         if (abs(p.x) < 5.09 && p.y > uFloorY && p.y < 10.02) c = c * 0.25 + uAir * (uAmbient * 0.3 + irr * 0.11);
         c = mix(uAir * uAmbient * 0.35, c, air);
+        // a fine grid, in the empty cells alone
+        if (cell.x < 0 && abs(p.x) < 4.99 && abs(p.y) < 9.99) {
+            vec2 l = 1.0 - smoothstep(vec2(0.0), vec2(uPx * 1.2), abs(p - floor(p + 0.5)) - 0.006);
+            c += mix(uRail, vec3(1.0), 0.45) * max(l.x, l.y) * 0.035 * (1.0 + 1.5 * min(irr, 1.0));
+        }
         irr *= air;
         float rail = min(abs(abs(p.x) - 5.09) + step(10.02, abs(p.y + 0.02)) * 9.0, abs(p.y - uFloorY) + step(5.12, abs(p.x)) * 9.0);
         // (a clear line, whatever passes behind: where the well ends is always seen)
