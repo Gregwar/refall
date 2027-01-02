@@ -6,7 +6,7 @@ Everything beyond the [README](../README.md): command-line options, tools, how t
 
 Started with no songs, the game opens on its menu: a flat galaxy under a soft light on a very dark ground, the game's planet with four pieces circling it, plain words
 (the game is called **Refall** for now: `GAME_TITLE` in `src/menu.hpp`, shown on the title screen and as the window title):
-**VOYAGE**, **FREE PLAY**, **SAVE SLOTS**, OPTIONS or QUIT (arrows or D-pad, Enter / A to choose, Esc / B to go back). On the
+**VOYAGE**, **CUSTOM** (free play, as it is called below and in the code), **SAVE SLOTS**, OPTIONS or QUIT (arrows or D-pad, Enter / A to choose, Esc / B to go back). On the
 first launch the title opens with a short, sober animation. The camera leaves the planet for each screen, and the planets move a
 little with the menu's music. Behind the logo, one wide flat nebula falls from the top left to the bottom right: four tones close
 to the ground's, blue violet to plum, whose long contours hardly move (`src/menunebula.cpp`; none behind the Voyage's galaxy). The code: `src/menu.cpp` (the state, the keys), `src/menulook.cpp` (the words, the screens),
@@ -19,7 +19,7 @@ back on the menu (`--no-menu-music` keeps the menu silent; `--mute` silences eve
 The file is found in the sources' `data/`, else next to the executable (installed builds ship it there). The menu plays
 no song previews.
 
-The menu's small sounds, wood and felt, a soft muted marimba (`src/menusfx.cpp`; OPTIONS > MENU SOUNDS, kept like MENU MUSIC, the same on every save slot) are made
+The menu's small sounds, wood and felt, a soft muted marimba (`src/menusfx.cpp`; OPTIONS > MENU > SOUNDS, kept like MUSIC, the same on every save slot) are made
 by the game, no file: a move, a value changed, OK, back, on and off, refused (nothing to erase, a playlist that can't be read), the whole voyage opening, the
 camera going down to a level, a run starting, and the debrief's moments (a level beaten for the first time, a new
 best). They are in the scale of the menu's song (G minor pentatonic; the song is in
@@ -261,7 +261,7 @@ thick frame through it (`src/droprings.cpp`). **DROP BLOCKS** (ON, OFF; ON at fi
 colors of their world (`src/dropcolors.cpp`); off, they keep their own colors through the drop. Each by itself, taken up at once, even in the middle of a drop, and kept (`drop-frame`,
 `drop-blocks`) for every slot.
 
-**OPTIONS > MENU COLORS** (DARK, LIGHT; DARK at first): the menu's ground very dark under white words, or nearly white under dark ones, its waves lavender and
+**OPTIONS > MENU > COLORS** (DARK, LIGHT; DARK at first): the menu's ground very dark under white words, or nearly white under dark ones, its waves lavender and
 pink, the Voyage's galaxy too (`tone()` in `src/menupaint.hpp`: each colour of the dark one has its own on the light one). The game itself, its pause and its debriefs do not
 change. Kept as the others (`menu-light`).
 

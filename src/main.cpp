@@ -239,8 +239,8 @@ static void usage() {
         "                       the break between the first song and the next (from 9 s before its end)\n"
         "  --analysis OUT.json  write the first song's analysis (beats, downbeat, structure, scene levels, first\n"
         "                       drop) as JSON, then exit (tools/demo.py cuts on it)\n"
-        "modes (with no songs and no option above, the game opens on its title screen: VOYAGE, FREE PLAY):\n"
-        "  --free               free play straight away, without the menu (also when songs are given)\n"
+        "modes (with no songs and no option above, the game opens on its title screen: VOYAGE, CUSTOM):\n"
+        "  --free               CUSTOM (free play) straight away, without the menu (also when songs are given)\n"
         "  --difficulty D       easy, normal, hard (default; the menu's: normal), expert or master (e/n/h/x/m), or a gravity multiplier (e.g. 0.7):\n"
         "                       free play's speed (EASY x0.45, NORMAL x0.6, HARD x1, EXPERT x1.4, MASTER x1.4 from the top\n"
         "                       level), the voyage's difficulty\n"
@@ -257,7 +257,7 @@ static void usage() {
         "                       folder); slots 2 and 3 in slot2/ and slot3/ next to it\n"
         "  --playlists FILE     free play's remembered playlists (default: playlists.tsv in the user data folder)\n"
         "  --no-menu-music      no music on the menu's screens\n"
-        "  --menu-shot OUT.png  a screenshot of a menu (--menu-screen title|voyages|campaign|free|slots|options|handling|graphics|experience|debrief-over|\n"
+        "  --menu-shot OUT.png  a screenshot of a menu (--menu-screen title|voyages|campaign|free|slots|options|handling|graphics|experience|menu|debrief-over|\n"
         "                       debrief-first|debrief-new|debrief-clear|debrief-long|debrief-all|debrief-complete|\n"
         "                       debrief-free, --menu-level N, --menu-time SECONDS into the screen), then exit (testing)\n"
         "  --menu-clip OUT.mp4  a video walking through the menus (needs ffmpeg), then exit; --menu-demo shows\n"
@@ -3426,7 +3426,7 @@ void App::touchFrame() {
     const bool waiting = !track_;
     using M = web::TouchMode;
     const Menu::Screen sc = menu_.screen();
-    const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::EXPERIENCE || sc == Menu::HANDLING;
+    const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::EXPERIENCE || sc == Menu::MENU || sc == Menu::HANDLING;
     const bool quiet = waiting || game_.over() || ending_ != END_NONE || pendingWorld_.index >= 0 || (break_ != BREAK_OFF && !(break_ == BREAK_IN && breakT_ > IN_SHOW));
     web::setTouchMode(menuUp() ? menu_.trying() ? M::TOUCH_PLAY : (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : break_ == BREAK_OUT && word_.on() ? M::TOUCH_WORD : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
                       !menuUp() && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1);
@@ -3964,7 +3964,7 @@ int App::runMenuShot() {
     menu_.init(&campaign_, &progress_);
     const std::string& sc = opt_.menuScreen;
     menu_.open(sc == "campaign" || sc.rfind("debrief", 0) == 0 ? Menu::CAMPAIGN : sc == "free" ? Menu::FREE
-               : sc == "slots" ? Menu::SLOTS : sc == "options" ? Menu::OPTIONS : sc == "handling" ? Menu::HANDLING : sc == "graphics" ? Menu::GRAPHICS : sc == "experience" ? Menu::EXPERIENCE : sc == "voyages" ? Menu::VOYAGES : Menu::TITLE);
+               : sc == "slots" ? Menu::SLOTS : sc == "options" ? Menu::OPTIONS : sc == "handling" ? Menu::HANDLING : sc == "graphics" ? Menu::GRAPHICS : sc == "experience" ? Menu::EXPERIENCE : sc == "menu" ? Menu::MENU : sc == "voyages" ? Menu::VOYAGES : Menu::TITLE);
     if (sc == "free" && opt_.levelGiven) menu_.setFreeLevel(opt_.level, true); // (the level's row in focus)
     // The debriefs, of made-up runs on NORMAL that end as the game's do, then the Voyage's screen with what they opened:
     // debrief-over (a game over, nothing new), debrief-first (levels beaten for the first time),

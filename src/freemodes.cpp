@@ -308,7 +308,7 @@ bool Records::add(int mode, int diff, int64_t t, bool keep) {
     std::filesystem::create_directories(std::filesystem::path(path_).parent_path(), ec);
     const std::string tmp = path_ + ".tmp";
     if (FILE* f = std::fopen(tmp.c_str(), "w")) {
-        std::fprintf(f, "# Refall: FREE PLAY's records: the mode, the time in seconds, when\n");
+        std::fprintf(f, "# Refall: CUSTOM's records: the mode, the time in seconds, when\n");
         for (const auto& [k, b] : best_)
             std::fprintf(f, "%s\t%d.%02d\t%lld\n", k.c_str(), (int)(b.time / 100), (int)(b.time % 100), (long long)b.when);
         std::fputs(others_.c_str(), f);

@@ -1,5 +1,5 @@
 #pragma once
-// The menu: the title (VOYAGE, FREE PLAY, SAVE SLOTS, OPTIONS, QUIT), the save slots, the voyages to choose from (the game's
+// The menu: the title (VOYAGE, CUSTOM (free play, in the code), SAVE SLOTS, OPTIONS, QUIT), the save slots, the voyages to choose from (the game's
 // own, and those made from the player's YouTube playlists), the levels of the one chosen, free play's difficulty, playlist and
 // starting level, the options, and the end of a run (debrief.cpp). Its state and its keys are here (menu.cpp); MenuLook draws it.
 #include <algorithm>
@@ -50,7 +50,7 @@ public:
     // chosen then shows as CAMPAIGN. SLOTS: the save slots (saveslots.hpp), one to use or erase.
     // HANDLING: how the held keys repeat (handling.hpp), with a small well to try it in (menuhandling.cpp).
     // WORLDS: those free play picks from, switched on and off (menufree.cpp).
-    enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS, WORLDS, HANDLING, EXPERIENCE };
+    enum Screen { TITLE, FREE, CAMPAIGN, DEBRIEF, VOYAGES, OPTIONS, GAMEPAD, SLOTS, GRAPHICS, WORLDS, HANDLING, EXPERIENCE, MENU };
     struct Choice {
         // SLOT_USE, SLOT_ERASE: the save slots' (`slot` the one: put in use, forgotten); PAD_REMAP, PAD_DEFAULT: the gamepad's (a remap started, its own mapping back); the menu stays
         enum Kind { NONE, QUIT, PLAY_FREE, PLAY_CAMPAIGN, SLOT_USE, SLOT_ERASE, PAD_REMAP, PAD_DEFAULT } kind = NONE;
@@ -139,7 +139,7 @@ public:
         int shake = -1;         // OPTIONS > EXPERIENCE > WELL SHAKE (WellShake::Level; -1: not said)
         int beatShake = -1;     // OPTIONS > EXPERIENCE > SHAKE ON BEAT: 0 off, 1 every beat, 2 every second one
         int dropFrame = -1, dropBlocks = -1; // OPTIONS > EXPERIENCE > DROP INDICATOR, DROP BLOCKS: 0 off, 1 on (-1: never chosen: the indicator off, the blocks on)
-        int light = -1;         // OPTIONS > MENU COLORS: 0 dark, 1 light
+        int light = -1;         // OPTIONS > MENU > COLORS: 0 dark, 1 light
         int stats = -1;         // OPTIONS > GRAPHICS > STATS: 0 off, 1 on
         int freeMode = -1;
         std::string oneWorld, oneVariant, variantsOff;
@@ -160,8 +160,8 @@ public:
     // difficulties and playlist (another save slot put in use, or the one in use erased).
     void resetPlace();
     void setInput(const Input* in) { input_ = in; } // (the gamepad page shows its remap)
-    bool music() const { return music_; } // the menu's music wanted (OPTIONS > MENU MUSIC)
-    bool sounds() const { return sounds_; } // its small sounds wanted (OPTIONS > MENU SOUNDS)
+    bool music() const { return music_; } // the menu's music wanted (OPTIONS > MENU > MUSIC)
+    bool sounds() const { return sounds_; } // its small sounds wanted (OPTIONS > MENU > SOUNDS)
     // What the last update() has to be heard for (menusfx.hpp), once; nothing when they are off.
     std::vector<MenuSound> takeSounds() { return std::exchange(heard_, {}); }
     const gfx::Settings& graphics() const { return gfx_; } // OPTIONS > GRAPHICS
@@ -371,13 +371,13 @@ private:
 #endif
     // the options: 0 the gamepad's page, 1 the handling's, 2 the graphics', 3 the experience's, 4 the menu's music on or off,
     // 5 its sounds, 6 its colours, dark or light (kept with the menu's place, the same on every save slot)
-    static constexpr int OPTION_ITEMS = 7;
+    static constexpr int OPTION_ITEMS = 5, MENU_ITEMS = 3;
     bool music_ = true, sounds_ = true;
     int shake_ = WellShake::MEDIUM;
     int beatShake_ = WellShake::BEATS;
     int dropFrame_ = -1, dropBlocks_ = -1;
     bool light_ = false; // (its ground nearly white, its words dark)
-    int optSel_ = 0, optYes_ = 0;
+    int optSel_ = 0, menuSel_ = 0, optYes_ = 0;
     bool overGame_ = false, optLeft_ = false; // (opened from a game's pause; BACK pressed there)
     Screen optFrom_ = TITLE;
     // the save slots (left / right): OK on the one in use erases it (it asks first: YES / NO, NO focused), on another puts

@@ -1,4 +1,4 @@
-// FREE PLAY's screens: what to play (the mode, the difficulty, the playlist, the starting level, the worlds: a framed row
+// CUSTOM's screens (free play, in the code): what to play (the mode, the difficulty, the playlist, the starting level, the worlds: a framed row
 // to each, those a mode has no use for gone) and the worlds themselves, all of them as planets, switched on and off.
 // The keys (Menu) and the drawing (MenuLook).
 #include <algorithm>
@@ -311,7 +311,7 @@ void MenuLook::freePlay(float a) {
     const float foot = (pt ? BOT : VH) - (touch() ? 90.f : 62.f);
     const bool slim = hand() > 0.f; // (a phone held flat: beside the pad's keys, fewer words)
     const float x0 = pt ? 70.f : 150.f, w0 = VW - x0 - (slim ? hand() : x0), lx = x0 + 44, x = pt ? lx : lx + (slim ? 290 : 400), w = x0 + w0 - 44 - x, y0 = pt ? TOP + 150 : 176;
-    text(LIGHT, "FREE PLAY", x0 - 3, y0, 84, WHITE, -1, 0.2f);
+    text(LIGHT, "CUSTOM", x0 - 3, y0, 84, WHITE, -1, 0.2f);
     back(pt ? x0 + 11 : 80, pt ? TOP + 20 : y0 - 30);
     // the rows' frames: the same place and height for each in every mode that has it up to it, all of them fitting the screen
     bool counted = v.playlistLocked; // (how many songs the playlists have, once known: a line more)

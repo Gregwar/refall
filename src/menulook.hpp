@@ -52,7 +52,7 @@ private:
         float heat = 0.f; // that speed's place among its difficulty's, 0 .. 1: its colour
         Col col; // its world's
     };
-    struct Row { std::string label, value; bool off = false; };
+    struct Row { std::string label, what, value; bool off = false; }; // (what it is, under its name)
     struct Card { std::string name; int percent = 0, songs = 0; bool add = false; };
     struct Slot { std::string name, points, played; bool empty = true, inUse = false; int percent = 0; };
     struct View {
@@ -179,7 +179,7 @@ private:
     } cam_;
     float wasW_ = 0, wasH_ = 0; // (the frame last drawn)
     // (the options' pages are one place, as the camera goes)
-    static Menu::Screen placeOf(Menu::Screen s) { return s == Menu::GAMEPAD || s == Menu::GRAPHICS || s == Menu::EXPERIENCE || s == Menu::HANDLING ? Menu::OPTIONS : s; }
+    static Menu::Screen placeOf(Menu::Screen s) { return s == Menu::GAMEPAD || s == Menu::GRAPHICS || s == Menu::EXPERIENCE || s == Menu::MENU || s == Menu::HANDLING ? Menu::OPTIONS : s; }
     float there(Menu::Screen s) const; // how far the camera is at a place
     float near_(Menu::Screen s) const; // how much its words show on the way (the ones left first, then the ones reached)
     Pose rest(Menu::Screen s) const;   // where the logo's planet is on a screen

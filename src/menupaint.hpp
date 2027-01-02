@@ -21,7 +21,7 @@ inline Col mixc(Col a, Col b, float t) {
     return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
 }
 
-// The menu's two looks (OPTIONS > MENU COLORS): a very dark ground, or a nearly white one under dark words. Its screens write
+// The menu's two looks (OPTIONS > MENU > COLORS): a very dark ground, or a nearly white one under dark words. Its screens write
 // their colours as on the dark one, through tone(); `menuLight`, 0 to 1, is how far it has gone to the light one.
 inline float menuLight = 0.f;
 inline Col tone(uint32_t h, float a = 1.f) {

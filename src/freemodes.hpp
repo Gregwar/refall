@@ -1,5 +1,5 @@
 #pragma once
-// FREE PLAY's modes, their rules and their records (the menu's MODE row; --mode on the command line):
+// CUSTOM's (free play's) modes, their rules and their records (the menu's MODE row; --mode on the command line):
 //   JOURNEY     the game goes on until it is lost, the levels rising with the lines: a new world for each song, a break
 //               between two (called CONTINUOUS up to 1.1)
 //   NONSTOP     the same in one world, the songs following each other without a break, as they do in the modes below

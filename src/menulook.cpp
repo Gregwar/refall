@@ -21,7 +21,7 @@ MenuLook::MenuLook(Menu& menu) : m(menu), p(menu.paint_) {}
 // ---- the view
 
 std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
-    if (s == Menu::GAMEPAD) return {{"REMAP", ""}, {"RESTORE MAPPING", ""}};
+    if (s == Menu::GAMEPAD) return {{"REMAP", "CHOOSE WHAT EACH BUTTON DOES"}, {"RESTORE MAPPING", "BACK TO THE FIRST BUTTONS"}};
     if (s == Menu::GRAPHICS) {
         const gfx::Settings& g = m.gfx_;
         const bool ig = gfx::integrated();
@@ -30,30 +30,34 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
         static const char* RES[] = {"AUTO", "100%", "75%", "50%"};
         static const char* GPU[] = {"AUTO", "PERFORMANCE", "POWER SAVING"};
         auto a = [](const char* val, bool isAuto, const char* picked) { return std::string(val) + (isAuto ? std::string(" (") + picked + ")" : ""); };
-        std::vector<Row> rows{{"ANTI-ALIASING", a(AA[g.aa], g.aa == 0, ig ? "MSAA 2X" : "MSAA 4X")},
-                {"SHADOWS", a(LEVEL[g.shadows], g.shadows == 0, ig ? "LOW" : "HIGH")},
-                {"EFFECTS", a(LEVEL[g.effects], g.effects == 0, ig ? "LOW" : "HIGH")},
+        std::vector<Row> rows{{"ANTI-ALIASING", "SMOOTHER EDGES", a(AA[g.aa], g.aa == 0, ig ? "MSAA 2X" : "MSAA 4X")},
+                {"SHADOWS", "LOW IS FASTER", a(LEVEL[g.shadows], g.shadows == 0, ig ? "LOW" : "HIGH")},
+                {"EFFECTS", "LOW IS FASTER", a(LEVEL[g.effects], g.effects == 0, ig ? "LOW" : "HIGH")},
 #ifdef REFALL_WEB
-                {"RESOLUTION", a(RES[g.resolution], g.resolution == 0, "ADAPTIVE")},
+                {"RESOLUTION", "LOWER IS FASTER", a(RES[g.resolution], g.resolution == 0, "ADAPTIVE")},
 #else
-                {"RESOLUTION", a(RES[g.resolution], g.resolution == 0, "100%")},
+                {"RESOLUTION", "LOWER IS FASTER", a(RES[g.resolution], g.resolution == 0, "100%")},
 #endif
-                {"GPU", GPU[g.gpu]},
-                {"STATS", m.stats_ ? "ON" : "OFF", !m.stats_}};
+                {"GPU", "ON A PC WITH TWO OF THEM", GPU[g.gpu]},
+                {"STATS", "FRAME RATE, IN A CORNER", m.stats_ ? "ON" : "OFF", !m.stats_}};
         static const char* RATE[] = {"60", "120 (TEST)", "UNLOCKED (TEST)"};
-        if (Menu::rates()) rows.push_back({"FRAME RATE", RATE[m.rate_]});
+        if (Menu::rates()) rows.push_back({"FRAME RATE", "FRAMES A SECOND", RATE[m.rate_]});
         return rows;
     }
     if (s == Menu::EXPERIENCE) {
         static const char* SHAKE[] = {"OFF", "LOW", "MEDIUM", "HIGH"};
         static const char* BEATS[] = {"OFF", "EVERY BEAT", "EVERY 2 BEATS"};
-        return {{"WELL SHAKE", SHAKE[m.shake_], m.shake_ == 0},
-                {"SHAKE ON BEAT", BEATS[m.beatShake_], m.beatShake_ == 0 || m.shake_ == 0},
-                {"DROP INDICATOR", m.dropFrame() ? "ON" : "OFF", !m.dropFrame()},
-                {"DROP BLOCKS", m.dropBlocks() ? "ON" : "OFF", !m.dropBlocks()}};
+        return {{"WELL SHAKE", "PIECES KNOCK THE WELL", SHAKE[m.shake_], m.shake_ == 0},
+                {"SHAKE ON BEAT", "THE WELL MOVES IN A DROP", BEATS[m.beatShake_], m.beatShake_ == 0 || m.shake_ == 0},
+                {"DROP INDICATOR", "A RING TELLS WHEN IT COMES", m.dropFrame() ? "ON" : "OFF", !m.dropFrame()},
+                {"DROP BLOCKS", "OTHER COLORS IN A DROP", m.dropBlocks() ? "ON" : "OFF", !m.dropBlocks()}};
     }
-    return {{"GAMEPAD", ""}, {"HANDLING", ""}, {"GRAPHICS", ""}, {"EXPERIENCE", ""}, {"MENU MUSIC", m.music_ ? "ON" : "OFF", !m.music_}, {"MENU SOUNDS", m.sounds_ ? "ON" : "OFF", !m.sounds_},
-            {"MENU COLORS", m.light_ ? "LIGHT" : "DARK"}};
+    if (s == Menu::MENU)
+        return {{"MUSIC", "PLAYED IN THE MENU", m.music_ ? "ON" : "OFF", !m.music_},
+                {"SOUNDS", "AS YOU MOVE AND CHOOSE", m.sounds_ ? "ON" : "OFF", !m.sounds_},
+                {"COLORS", "A DARK MENU OR A LIGHT ONE", m.light_ ? "LIGHT" : "DARK"}};
+    return {{"GAMEPAD", "WHAT EACH BUTTON DOES"}, {"HANDLING", "HOW HELD KEYS REPEAT"}, {"GRAPHICS", "QUALITY AND SPEED"}, {"EXPERIENCE", "SHAKES AND DROPS"},
+            {"MENU", "ITS MUSIC, SOUNDS AND COLORS"}};
 }
 
 void MenuLook::fill(int w, int h) {
@@ -89,9 +93,9 @@ void MenuLook::fill(int w, int h) {
         loud += band[i] / MenuBeat::BANDS;
     }
 #ifdef REFALL_WEB
-    v.titles = {"VOYAGE", "FREE PLAY", "SAVE SLOTS", "OPTIONS"};
+    v.titles = {"VOYAGE", "CUSTOM", "SAVE SLOTS", "OPTIONS"};
 #else
-    v.titles = {"VOYAGE", "FREE PLAY", "SAVE SLOTS", "OPTIONS", "QUIT"};
+    v.titles = {"VOYAGE", "CUSTOM", "SAVE SLOTS", "OPTIONS", "QUIT"};
 #endif
     v.title = m.titleItem_;
     // the voyage
@@ -228,9 +232,9 @@ void MenuLook::fill(int w, int h) {
         if (rowsScreen_ != v.screen) v.rowsAge = 0.f;
         rowsScreen_ = v.screen;
     }
-    v.rowsTitle = rowsScreen_ == Menu::GAMEPAD ? "GAMEPAD" : rowsScreen_ == Menu::GRAPHICS ? "GRAPHICS" : rowsScreen_ == Menu::EXPERIENCE ? "EXPERIENCE" : rowsScreen_ == Menu::HANDLING ? "HANDLING" : "OPTIONS";
+    v.rowsTitle = rowsScreen_ == Menu::GAMEPAD ? "GAMEPAD" : rowsScreen_ == Menu::GRAPHICS ? "GRAPHICS" : rowsScreen_ == Menu::EXPERIENCE ? "EXPERIENCE" : rowsScreen_ == Menu::MENU ? "MENU" : rowsScreen_ == Menu::HANDLING ? "HANDLING" : "OPTIONS";
     v.rows = rowsOf(rowsScreen_);
-    v.row = rowsScreen_ == Menu::GAMEPAD ? m.padSel_ : rowsScreen_ == Menu::GRAPHICS ? m.gfxSel_ : rowsScreen_ == Menu::EXPERIENCE ? m.xpSel_ : rowsScreen_ == Menu::HANDLING ? m.hdSel_ : m.optSel_;
+    v.row = rowsScreen_ == Menu::GAMEPAD ? m.padSel_ : rowsScreen_ == Menu::GRAPHICS ? m.gfxSel_ : rowsScreen_ == Menu::EXPERIENCE ? m.xpSel_ : rowsScreen_ == Menu::MENU ? m.menuSel_ : rowsScreen_ == Menu::HANDLING ? m.hdSel_ : m.optSel_;
     v.note.clear();
     if (v.screen == rowsScreen_) {
         if (m.noteT_ > 0.f) v.note = {m.note_};
@@ -545,19 +549,21 @@ void MenuLook::options(float a) {
         fade(1.f);
         return;
     }
-    // (many rows: closer, clear of the screen's foot)
-    const float st = std::min(apart(112), ((pt ? BOT : VH) - 120 - (y0 + 170)) / (float)std::max(1, (int)v.rows.size() - 1));
-    const float sz = pt ? 46.f : 50.f;
-    float names = 0.f; // (the longest name with a value)
-    for (const Row& q : v.rows) if (!q.value.empty()) names = std::max(names, width(REG, q.label, sz, 0.08f));
+    // a card to each, its name over what it is, its value at its right (many rows: lower cards, clear of the screen's foot)
+    const float wide = pt ? w : 940.f, top = y0 + 70, sz = pt ? (touch() ? 58.f : 46.f) : 48.f, small = sized(30.f), pad = 44.f;
+    const float st = std::min(std::max(apart(146.f), sz + small + 66.f), ((pt ? BOT : VH) - 40 - top) / (float)std::max(1, (int)v.rows.size())), tall = st - std::min(18.f, 0.12f * st);
+    const float q = std::min(1.f, tall / (sz + small + 24.f)), name = sz * q, lead = 0.5f * (tall - 0.72f * name - 0.72f * small - 20.f * q); // (as much over the name as under what it is)
     for (int i = 0; i < (int)v.rows.size(); i++) {
-        const float on = ease(6460 + i, i == v.row ? 1.f : 0.f, 14.f), y = y0 + 170 + (float)i * st;
+        const Row& r = v.rows[(size_t)i];
+        const float on = ease(6460 + i, i == v.row ? 1.f : 0.f, 14.f), y = top + (float)i * st, mid = y + 0.5f * tall, right = x + wide - pad;
         const Col ink = tone(0xffffff, in * lerpf(DIM, 1.f, on));
-        rect(x - 40, y - 42, 8, 56, withA(GOLD, in * on), 4);
-        text(REG, v.rows[(size_t)i].label, x, y, sz, ink, -1, 0.08f);
+        card(x, y, wide, tall, on, in);
+        const float nw = text(REG, r.label, x + pad, y + lead + 0.72f * name, name, ink, -1, 0.08f);
+        const float most = 0.86f * name, vs = most * std::min(1.f, (right - x - pad - nw - 30.f) / std::max(1.f, width(F::JOSEFIN, r.value, most, 0.06f))), vw = width(F::JOSEFIN, r.value, vs, 0.06f);
+        fitText(REG, r.what, x + pad, y + tall - lead, 30.f, wide - 2 * pad - (r.value.empty() ? 0.f : vw + 24.f), ink, 0.05f);
         fade(a * in);
-        value(v.rows[(size_t)i].value, x + names + VALUE_GAP * sz, y, sz, on, v.rows[(size_t)i].off);
-        hit(x - 40, y - 18 - st * 0.5f, w * 0.85f, st, Menu::T_ROW, i);
+        value(r.value, right - vw, mid + 0.36f * vs, vs, on, r.off);
+        hit(x, y - 0.5f * (st - tall), wide, st, Menu::T_ROW, i);
         fade(a);
     }
     fade(1.f);

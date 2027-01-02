@@ -74,6 +74,7 @@ void Menu::open(Screen s, const std::string& message, const std::string& sub, bo
     if (s == GAMEPAD && message.empty()) padSel_ = 0;
     if (s == GRAPHICS && message.empty()) gfxSel_ = 0;
     if (s == EXPERIENCE && message.empty()) xpSel_ = 0;
+    if (s == MENU && message.empty()) menuSel_ = 0;
     if (s == HANDLING && message.empty()) { hdSel_ = hdTo_ = 0; trying_ = false; emptyTry(); }
     if (s == VOYAGES) {
         editing_ = false;
@@ -376,7 +377,8 @@ Menu::Focus Menu::focus() {
     Focus f{screen_, 0, 0, 0, 0, false};
     switch (screen_) {
     case TITLE: f.row = titleItem_; break;
-    case OPTIONS: f.row = optSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0) + 4 * (light_ ? 1 : 0); break;
+    case OPTIONS: f.row = optSel_; break;
+    case MENU: f.row = menuSel_; f.value = (music_ ? 1 : 0) + (sounds_ ? 2 : 0) + 4 * (light_ ? 1 : 0); break;
     case SLOTS: f.step = slotConfirm_ ? 1 : 0; f.col = slotConfirm_ ? optYes_ : slotSel_; break;
     case GRAPHICS: f.row = gfxSel_; f.value = gfx_.aa + 8 * (gfx_.shadows + 8 * (gfx_.effects + 8 * (gfx_.resolution + 8 * (gfx_.gpu + 8 * (stats_ + 2 * rate_))))); break;
     case EXPERIENCE: f.row = xpSel_; f.value = shake_ + 8 * (beatShake_ + 8 * (dropFrame() + 8 * dropBlocks())); break;
@@ -420,7 +422,7 @@ void Menu::sayChanges(const Focus& was, const Input& in, const Choice& c, bool r
         if (!is.wide) say(S::DIVE);
         else if (!look().opening()) say(S::WIDE);
     }
-    else if (is.screen == OPTIONS && is.value != was.value) say(is.value > was.value ? S::ON : S::OFF);
+    else if (is.screen == MENU && is.value != was.value) say(is.value > was.value ? S::ON : S::OFF);
     else if (is.screen == WORLDS && is.value != was.value) say(is.value > was.value ? S::ON : S::OFF);
     else if (is.screen == WORLDS && is.col != was.col) { // (up the scale and down again, along the rows)
         const int k = is.col % 14;
@@ -490,6 +492,7 @@ void Menu::applyAim() {
         else if (screen_ == GAMEPAD) padSel_ = i;
         else if (screen_ == GRAPHICS) gfxSel_ = i;
         else if (screen_ == EXPERIENCE) xpSel_ = i;
+        else if (screen_ == MENU) menuSel_ = i;
         else if (screen_ == HANDLING) hdSel_ = i;
         else if (screen_ == FREE) { freeRow_ = i; diffIn_ = false; }
         break;
@@ -627,9 +630,7 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         else if (ok && optSel_ == 1) open(HANDLING);
         else if (ok && optSel_ == 2) open(GRAPHICS);
         else if (ok && optSel_ == 3) open(EXPERIENCE);
-        else if (ok && optSel_ == 4) music_ = !music_; // (at once, no question)
-        else if (ok && optSel_ == 5) sounds_ = !sounds_;
-        else if ((ok || dx) && optSel_ == 6) light_ = !light_;
+        else if (ok && optSel_ == 4) open(MENU);
         if (back && overGame_) optLeft_ = true;
         else if (back) open(TITLE);
         break;
@@ -676,6 +677,14 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         if (back) { open(OPTIONS); optSel_ = 3; }
         break;
     }
+    case MENU:
+        menuSel_ = (menuSel_ + dy + MENU_ITEMS * 8) % MENU_ITEMS;
+        if (ok || dx) { // (at once, no question)
+            bool& on = menuSel_ == 0 ? music_ : menuSel_ == 1 ? sounds_ : light_;
+            on = !on;
+        }
+        if (back) { open(OPTIONS); optSel_ = 4; }
+        break;
     case HANDLING: updateHandling(in, dx, dy, dt); break;
     case GAMEPAD:
         if (input_ && input_->remapping()) break; // (its keys are the app's: Esc cancels, Space skips)
