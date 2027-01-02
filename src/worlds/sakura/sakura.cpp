@@ -47,7 +47,7 @@ struct Look { const char* name; unsigned c[17]; float disc[4]; float night; unsi
 const Look LOOKS[] = {
     {"LAKE", {0xf7f2e6, 0x22252b, 0xb4ccd6, 0x7c8c6c, 0xa08c70, 0x607a94, 0xe6c8c4, 0xb4604c,
                 0x9ed2ee, 0x86b650, 0xc49460, 0x5592c8, 0xf68cb0, 0xe84828, 0xfaf6ec, 0x8c8878, 0xb83c34}, {0, 0, 0, 0}, 0.f,
-     {0x97bfc5, 0xddc177, 0xae8ebc, 0xa4c186, 0xd87866, 0x758cbc, 0xe4a06a}},
+     {0xa3c8ce, 0xecd186, 0xb696c4, 0xacc88d, 0xe0806d, 0x7990c0, 0xeba971}},
     {"MIST", {0xe6e2d8, 0x2a2826, 0xb2b0a6, 0x84867a, 0x94887a, 0x70767a, 0xd4c8c4, 0x8c5c50,
                    0x98bcc8, 0x94a864, 0xb08c60, 0x6088a4, 0xe88ca4, 0xd05038, 0xf0ece2, 0x84807a, 0xa43c30}, {0, 0, 0, 0}, 0.f,
      {0x94b8c2, 0xdcc384, 0xac97bc, 0xa3bd94, 0xd08878, 0x7f8fb8, 0xdca074}},
@@ -587,17 +587,35 @@ vec3 SakuraWorld::pieceInk(int type, float k) const {
 }
 
 // A cell, in pixels. drop: how far it has gone to its color in the drop: the new pigment let into the old (shaders.hpp).
-void SakuraWorld::cell(float l, float t, float r, float b, int type, float drop, float a, int seed, float wipe) {
+// A cell's links (shaders.hpp, block()): the sides where its piece goes on (on: has one there), the corners in the open.
+template <class On, class Full> static int linkMask(On on, Full full) {
+    static const int SIDE[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}}, CORNER[4][2] = {{0, 2}, {1, 2}, {1, 3}, {0, 3}};
+    int m = 0;
+    for (int i = 0; i < 4; i++) if (on(SIDE[i][0], SIDE[i][1])) m |= 1 << i;
+    for (int i = 0; i < 4; i++) {
+        const int *u = SIDE[CORNER[i][0]], *v = SIDE[CORNER[i][1]];
+        if (!full(u[0], u[1]) && !full(v[0], v[1])) m |= 16 << i;
+    }
+    return m;
+}
+static int linksOf(const int (*cells)[2], int i) {
+    auto on = [&](int dx, int dy) {
+        for (int j = 0; j < 4; j++) if (cells[j][0] == cells[i][0] + dx && cells[j][1] == cells[i][1] + dy) return true;
+        return false;
+    };
+    return linkMask(on, on);
+}
+void SakuraWorld::cell(float l, float t, float r, float b, int type, float drop, float a, int seed, float wipe, int links) {
     if (a <= 0.002f) return;
     const float turn = dropturn::of(dropBlocks_, std::clamp(type, 0, 6), drop);
     const V2 q[4] = {{l, t}, {r, t}, {r, b}, {l, b}};
     static const float uv[8] = {0, 0, 1, 0, 1, 1, 0, 1};
-    quad(q, uv, pieceInk(type, drop), a, BLOCK, r - l, (float)(seed % 97), turn, wipe);
+    quad(q, uv, pieceInk(type, drop), a, BLOCK + 16 * links, r - l, (float)(seed % 97), turn, wipe);
 }
-void SakuraWorld::cellAt(float x, float y, int type, float drop, float a, int seed, float wipe) {
+void SakuraWorld::cellAt(float x, float y, int type, float drop, float a, int seed, float wipe, int links) {
     const vec3 p = layout::cellPos(x, y);
     const V2 q0 = px(p.x - 0.5f, p.y + 0.5f), q1 = px(p.x + 0.5f, p.y - 0.5f);
-    cell(std::round(q0.x), std::round(q0.y), std::round(q1.x), std::round(q1.y), type, drop, a, seed, wipe);
+    cell(std::round(q0.x), std::round(q0.y), std::round(q1.x), std::round(q1.y), type, drop, a, seed, wipe, links);
 }
 
 void SakuraWorld::preview(const Game& g, int type, const vec3& c, float scale, float a) {
@@ -613,9 +631,10 @@ void SakuraWorld::preview(const Game& g, int type, const vec3& c, float scale, f
     const float S = std::round(unit_ * scale);
     const V2 m = px(c.x, c.y);
     const float l = std::round(m.x - 0.5f * (x1 - x0) * S), t = std::round(m.y - 0.5f * (y1 - y0) * S);
-    for (auto& q : cells) {
+    for (int i = 0; i < 4; i++) {
+        const int* q = cells[i];
         const float x = l + ((float)q[0] - x0) * S, y = t + ((float)q[1] - y0) * S;
-        cell(x, y, x + S, y + S, type, dropLoose(), a, type * 13 + q[0] * 5);
+        cell(x, y, x + S, y + S, type, dropLoose(), a, type * 13 + q[0] * 5, 0.f, linksOf(cells, i));
     }
 }
 
@@ -655,7 +674,15 @@ void SakuraWorld::board(const Game& g) {
             const Cell& c = g.cell(x, y);
             if (c.type < 0) continue;
             const float at = (float)y - g.rowOffset(y);
-            cellAt((float)x, at, c.type, dropAt(x, y), Game::shown(at), seedOf(c.type, x));
+            auto on = [&](int dx, int dy) {
+                const int nx = x + dx, ny = y + dy;
+                return nx >= 0 && nx < Game::W && ny >= 0 && ny < Game::H && g.samePiece(x, y, nx, ny) && std::fabs(g.rowOffset(ny) - g.rowOffset(y)) < 1e-3f;
+            };
+            auto full = [&](int dx, int dy) { // (a row still coming down does not touch the ones under it)
+                const int nx = x + dx, ny = y + dy;
+                return nx < 0 || nx >= Game::W || ny >= Game::H || (ny >= 0 && g.cell(nx, ny).type >= 0 && std::fabs(g.rowOffset(ny) - g.rowOffset(y)) < 1e-3f);
+            };
+            cellAt((float)x, at, c.type, dropAt(x, y), Game::shown(at), seedOf(c.type, x), 0.f, linkMask(on, full));
         }
     for (Gone& o : gone_) {
         o.drop = thrownAt(o.drop);
@@ -669,7 +696,7 @@ void SakuraWorld::board(const Game& g) {
         int cells[4][2];
         g.pieceCells(p, cells);
         const float dx = g.pieceVisualX() - (float)p.x, dy = g.pieceVisualY() - (float)p.y;
-        for (auto& q : cells) if (q[1] >= 0) cellAt((float)q[0] + dx, (float)q[1] + dy, p.type, dropLoose(), 1.f, seedOf(p.type, q[0]));
+        for (int i = 0; i < 4; i++) if (cells[i][1] >= 0) cellAt((float)cells[i][0] + dx, (float)cells[i][1] + dy, p.type, dropLoose(), 1.f, seedOf(p.type, cells[i][0]), 0.f, linksOf(cells, i));
     }
     preview(g, g.holdType(), layout::HOLD_CENTER, layout::previewScale(0), g.holdUsed() ? 0.4f : 1.f);
     for (int i = 0; i < 3; i++) preview(g, g.next(i), layout::nextCenter(i), layout::previewScale(i), 1.f);

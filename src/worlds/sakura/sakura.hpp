@@ -152,8 +152,8 @@ private:
     void page(const Frame& f);
     void flush();
     vec3 pieceInk(int type, float k) const;
-    void cell(float l, float t, float r, float b, int type, float drop, float a, int seed, float wipe = 0.f);
-    void cellAt(float x, float y, int type, float drop, float a, int seed, float wipe = 0.f);
+    void cell(float l, float t, float r, float b, int type, float drop, float a, int seed, float wipe = 0.f, int links = 0);
+    void cellAt(float x, float y, int type, float drop, float a, int seed, float wipe = 0.f, int links = 0);
     void preview(const Game& g, int type, const vec3& c, float scale, float a);
     void board(const Game& g);
     V2 px(float x, float y) const { return {(x - viewC_.x) * unit_ + width_ * 0.5f, height_ * 0.5f - (y - viewC_.y) * unit_}; }
