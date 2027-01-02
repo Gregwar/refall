@@ -66,9 +66,8 @@ plays in a game nor in its pause menu, its OPTIONS apart (`--mute`: none at all)
 - **JOURNEY**: the playlist in a random order, a world picked for each song, levels
   rising with the lines (one per 20 lines, up to level 40: the Voyage's velocities, on the same scale). Each song
   starts with a warm-up: half the level's velocity, back to all of it over its first 20 seconds (EXPERT: from 80%, over 8 s). Choose a difficulty:
-  EASY, NORMAL, HARD or EXPERT, a multiplier on the gravity of every level (x0.45, x0.6, x1, x1.4, EASY and NORMAL also climbing 0.35 and 0.5 times as
-  fast from level to level: HARD is the full
-  speed, and goes 20G as the Voyage does: the drops from level 30 on, the choruses too at level 40; EXPERT falls 1.4
+  EASY, NORMAL, HARD or EXPERT, a multiplier on the gravity of every level (x0.45, x0.6, x1, x1.4, EASY, NORMAL and HARD also climbing 0.35, 0.5 and 0.8
+  times as fast from level to level: HARD goes 20G as the Voyage does: the drops from level 30 on, the choruses too at level 40; EXPERT falls 1.4
   times as fast, goes 20G from level 24 on and has a shorter lock delay, see below), a **starting level** (the
   line under the difficulty, in the same frame: Enter or gamepad A to go into it, Esc or B out: 1, then every 5 up to 40; `--level N` on the command line, any level from 1 to 40), and a **playlist**: down to the PLAYLIST row, the built-in
   ones first (they can't be removed): **Chillout 2026**, the default (also `--free`'s

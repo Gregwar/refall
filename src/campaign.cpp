@@ -64,7 +64,7 @@ float freePlayMultiplier(int d) {
 }
 
 float freePlayVelocity(float velocity, int d) {
-    static const float K[] = {0.35f, 0.5f, 1.f, 1.f, 1.f};
+    static const float K[] = {0.35f, 0.5f, 0.8f, 1.f, 1.f};
     return 1.f + (velocity - 1.f) * K[std::clamp(d, 0, DIFF_COUNT - 1)];
 }
 
