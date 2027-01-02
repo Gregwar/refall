@@ -266,9 +266,18 @@ EM_JS(double, refall_css_px, (), {
     const c = Module.canvas;
     return c && c.clientWidth ? c.width / c.clientWidth : 1;
 });
-EM_JS(void, refall_touch_mode, (int mode, int ready, int skips), { if (window.refallTouchMode) window.refallTouchMode(mode, !!ready, !!skips); });
+EM_JS(void, refall_touch_mode, (int mode, int ready, int skips, int idle, int trying), {
+    if (window.refallTouchMode) window.refallTouchMode(mode, !!ready, !!skips, !!trying);
+    window.refallIdle = !!idle;
+    if (window.refallUpdate) window.refallUpdate.take();
+});
+EM_JS(int, refall_update_state, (), { return window.refallUpdate ? window.refallUpdate.state() : -1; });
+EM_JS(void, refall_update_check, (), { if (window.refallUpdate) window.refallUpdate.check(); });
 
 namespace web {
+
+int updateState() { return refall_update_state(); }
+void checkUpdate() { refall_update_check(); }
 
 bool touching() { return g_touching; }
 float area() { return g_area; }
@@ -276,12 +285,12 @@ float menuLeft() { return g_menuLeft; }
 float cssPx() { return (float)refall_css_px(); }
 Pointer& pointer() { return g_pointer; }
 bool slowPressed() { return std::exchange(g_slowPressed, false); }
-void setTouchMode(TouchMode m, bool slowReady, bool skips) {
+void setTouchMode(TouchMode m, bool slowReady, bool skips, bool idle, bool trying) {
     static int was = -1;
-    const int now = (int)m * 4 + (slowReady ? 1 : 0) + (skips ? 2 : 0);
+    const int now = (int)m * 16 + (slowReady ? 1 : 0) + (skips ? 2 : 0) + (idle ? 4 : 0) + (trying ? 8 : 0);
     if (now == was) return;
     was = now;
-    refall_touch_mode((int)m, slowReady ? 1 : 0, skips ? 1 : 0);
+    refall_touch_mode((int)m, slowReady ? 1 : 0, skips ? 1 : 0, idle ? 1 : 0, trying ? 1 : 0);
 }
 
 bool g_loading = false; // LOADING shown (a world made, its first frames): its frames' times not counted
@@ -453,6 +462,8 @@ void mountStorage(std::function<void()> then) {
     // (the page saves once more when it is closed or hidden)
     EM_ASM({
         const save = () => { if (!Module.refallSyncing) FS.syncfs(false, () => {}); };
+        // (and before it reloads to a newer version: `then` once all is stored)
+        window.refallSave = (then) => { if (Module.refallSyncing) setTimeout(() => window.refallSave(then), 50); else FS.syncfs(false, () => then()); };
         addEventListener("pagehide", save);
         document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
     });

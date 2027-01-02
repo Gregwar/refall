@@ -1,4 +1,5 @@
 #include "menu.hpp"
+#include "web.hpp"
 #include "layout.hpp"
 
 #include <algorithm>
@@ -8,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <random>
 
 #include "library.hpp"
@@ -109,6 +111,14 @@ bool Menu::leftOptions() {
     return true;
 }
 
+bool Menu::updates() const {
+#ifdef REFALL_WEB
+    return !overGame_ && web::updateState() != web::UPDATE_NONE;
+#else
+    return false;
+#endif
+}
+
 // (Test hook: REFALL_TEST_RATES=1 shows the row elsewhere, where it does nothing.)
 bool Menu::rates() {
 #ifdef REFALL_XBOX
@@ -179,8 +189,10 @@ Menu::Place Menu::place() const {
     p.freeMode = freeMode_;
     p.oneWorld = one_;
     p.oneVariant = oneVariant_;
-    for (const std::string& id : variantsOff_) p.variantsOff += (p.variantsOff.empty() ? "" : ",") + id;
-    for (const std::string& id : worldsOff_) p.worldsOff += (p.worldsOff.empty() ? "" : ",") + id;
+    for (size_t i = 0; i < leftOut_.size(); i++) {
+        for (const std::string& id : leftOut_[i].variants) p.variantsOff[i] += (p.variantsOff[i].empty() ? "" : ",") + id;
+        for (const std::string& id : leftOut_[i].worlds) p.worldsOff[i] += (p.worldsOff[i].empty() ? "" : ",") + id;
+    }
     const auto ch = plChoices();
     if (plSel_ < (int)ch.size()) p.playlist = ch[plSel_].url;
     p.voyage = voyageId_;
@@ -219,19 +231,21 @@ void Menu::restore(const Place& p, bool difficulties) {
     if (p.freeMode >= 0 && p.freeMode < FREE_MODE_COUNT) freeMode_ = p.freeMode;
     if (!p.oneWorld.empty()) one_ = worlds::present(p.oneWorld);
     oneVariant_ = p.oneVariant.empty() ? "" : worlds::present(one_ + ":" + p.oneVariant).substr(one_.size() + 1);
-    variantsOff_.clear();
-    for (size_t a = 0; a < p.variantsOff.size();) {
-        const size_t b = std::min(p.variantsOff.find(',', a), p.variantsOff.size());
-        if (b > a) variantsOff_.insert(worlds::present(p.variantsOff.substr(a, b - a)));
-        a = b + 1;
+    const auto ids = [](const std::string& list) {
+        std::set<std::string> out;
+        for (size_t a = 0; a < list.size();) {
+            const size_t b = std::min(list.find(',', a), list.size());
+            if (b > a) out.insert(worlds::present(list.substr(a, b - a)));
+            a = b + 1;
+        }
+        return out;
+    };
+    for (size_t i = 0; i < leftOut_.size(); i++) {
+        leftOut_[i] = {ids(p.worldsOff[i]), ids(p.variantsOff[i])};
+        bool any = false;
+        for (int u = 0; u < worlds::count(); u++) any = any || (!worlds::entry(u).hidden && !leftOut_[i].worlds.count(worlds::id(u)));
+        if (!any) leftOut_[i].worlds.clear(); // (none left that this version has: all of them)
     }
-    worldsOff_.clear();
-    for (size_t a = 0; a < p.worldsOff.size();) {
-        const size_t b = std::min(p.worldsOff.find(',', a), p.worldsOff.size());
-        if (b > a) worldsOff_.insert(worlds::present(p.worldsOff.substr(a, b - a)));
-        a = b + 1;
-    }
-    if (worldsOnCount() == 0) worldsOff_.clear(); // (none left that this version has: all of them)
     restoreOptions(p);
     if (!p.playlist.empty()) {
         const auto ch = plChoices();
@@ -240,13 +254,19 @@ void Menu::restore(const Place& p, bool difficulties) {
     }
 }
 
+// The mode a saved list is of: `name` the first's, `name`-1 the second's... (-1: another key).
+static int modeOf(const std::string& key, const std::string& name) {
+    if (key == name) return 0;
+    for (int i = 1; i < FREE_MODE_COUNT; i++) if (key == name + "-" + std::to_string(i)) return i;
+    return -1;
+}
+
 // One "key<TAB>value" per line (one of another version of the game, voyage-stage or menu-theme, is passed over).
 bool Menu::loadPlace(const std::string& path, Place& p) {
-    FILE* f = std::fopen(path.c_str(), "r");
+    std::ifstream f(path); // (lines of any length: the variants left out are many)
     if (!f) return false;
-    char line[4096];
-    while (std::fgets(line, sizeof(line), f)) {
-        std::string l = line;
+    std::array<bool, FREE_MODE_COUNT> ownWorlds{}, ownVariants{};
+    for (std::string l; std::getline(f, l);) {
         while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
         const size_t tab = l.find('\t');
         if (tab == std::string::npos) continue;
@@ -258,8 +278,9 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "free-mode") p.freeMode = std::atoi(v.c_str());
         else if (k == "nonstop-world") p.oneWorld = v;
         else if (k == "nonstop-variant") p.oneVariant = v;
-        else if (k == "free-variants-off") p.variantsOff = v;
-        else if (k == "free-universes-off") p.worldsOff = v; // (the worlds' old name, kept in the file: older versions read it too)
+        // (the first mode's under the names older versions read too, the worlds' old one; the others' with their number after)
+        else if (const int i = modeOf(k, "free-variants-off"); i >= 0) { p.variantsOff[(size_t)i] = v; ownVariants[(size_t)i] = true; }
+        else if (const int j = modeOf(k, "free-universes-off"); j >= 0) { p.worldsOff[(size_t)j] = v; ownWorlds[(size_t)j] = true; }
         else if (k == "free-playlist") p.playlist = v;
         else if (k == "voyage") p.voyage = v;
         else if (k == "menu-music") p.music = std::atoi(v.c_str());
@@ -281,7 +302,10 @@ bool Menu::loadPlace(const std::string& path, Place& p) {
         else if (k == "handling-sdf") p.handling.sdf = std::atoi(v.c_str());
         else if (k == "graphics-gpu") p.graphics.gpu = std::clamp(std::atoi(v.c_str()), 0, 2);
     }
-    std::fclose(f);
+    for (size_t i = 1; i < FREE_MODE_COUNT; i++) { // (a file from when the modes shared them: each starts with those)
+        if (!ownWorlds[i]) p.worldsOff[i] = p.worldsOff[0];
+        if (!ownVariants[i]) p.variantsOff[i] = p.variantsOff[0];
+    }
     p.handling.clamp();
     return true;
 }
@@ -296,9 +320,10 @@ bool Menu::savePlace(const std::string& path, const Place& p) {
                     "free-difficulty\t%d\nfree-mode\t%d\nnonstop-world\t%s\nnonstop-variant\t%s\nfree-variants-off\t%s\nfree-universes-off\t%s\nfree-level\t%d\nfree-playlist\t%s\nvoyage\t%s\nmenu-music\t%d\nmenu-sounds\t%d\n"
                     "graphics-aa\t%d\ngraphics-shadows\t%d\ngraphics-effects\t%d\ngraphics-resolution\t%d\ngraphics-gpu\t%d\n"
                     "handling-das\t%d\nhandling-arr\t%d\nhandling-dcd\t%d\nhandling-sdf\t%d\nhandling-lcd\t%d\nwell-shake\t%d\nshake-beats\t%d\ndrop-frame\t%d\ndrop-blocks\t%d\nmenu-light\t%d\nstats\t%d\n",
-                 p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.oneWorld.empty() ? "vanilla" : p.oneWorld.c_str(), p.oneVariant.c_str(), p.variantsOff.c_str(), p.worldsOff.c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
+                 p.titleItem, p.voyageDiff, p.freeDiff, std::max(0, p.freeMode), p.oneWorld.empty() ? "vanilla" : p.oneWorld.c_str(), p.oneVariant.c_str(), p.variantsOff[0].c_str(), p.worldsOff[0].c_str(), p.freeLevel, p.playlist.c_str(), p.voyage.c_str(), p.music < 0 ? 1 : p.music, p.sounds < 0 ? 1 : p.sounds,
                  p.graphics.aa, p.graphics.shadows, p.graphics.effects, p.graphics.resolution, p.graphics.gpu,
                  p.handling.das, p.handling.arr, p.handling.dcd, p.handling.sdf, p.handling.lcd, p.shake < 0 ? (int)WellShake::MEDIUM : p.shake, p.beatShake < 0 ? WellShake::BEATS : p.beatShake, p.dropFrame, p.dropBlocks, p.light > 0 ? 1 : 0, p.stats > 0 ? 1 : 0);
+    for (size_t i = 1; i < FREE_MODE_COUNT; i++) std::fprintf(f, "free-universes-off-%d\t%s\nfree-variants-off-%d\t%s\n", (int)i, p.worldsOff[i].c_str(), (int)i, p.variantsOff[i].c_str());
     std::fclose(f);
     std::filesystem::rename(tmp, path, ec);
     return !ec;
@@ -318,10 +343,9 @@ void Menu::resetPlace() {
     levelPlaced_ = false;
     freeRow_ = lvlSel_ = 0;
     freeMode_ = FREE_JOURNEY;
-    worldsOff_.clear();
+    leftOut_ = {};
     one_ = "vanilla";
     oneVariant_.clear();
-    variantsOff_.clear();
     worldSel_ = 0;
     plSel_ = 0; // (the chillout playlist, free play's default)
     voyageLevel_.clear();
@@ -389,7 +413,7 @@ Menu::Focus Menu::focus() {
         break;
     case GAMEPAD: f.row = padSel_; break;
     case FREE: f.step = editing_ ? 1 : diffIn_ ? 2 : 0; f.row = freeRow_; f.value = freeRow_ == FR_MODE ? freeMode_ : freeRow_ == FR_DIFFICULTY ? freeDiff_ : freeRow_ == FR_PLAYLIST ? plSel_ : lvlSel_; break;
-    case WORLDS: f.step = worldIn_ ? 1 : 0; f.col = worldSel_ + 1000 * (variantAt_ + 1); f.value = worldsOnCount() + 1000 * (int)variantsOff_.size(); break;
+    case WORLDS: f.step = worldIn_ ? 1 : 0; f.col = worldSel_ + 1000 * (variantAt_ + 1); f.value = worldsOnCount() + 1000 * (int)variantsOff().size(); break;
     case CAMPAIGN: f.col = level_; f.value = diff_; f.wide = look().wide(); break;
     case VOYAGES: f.step = vStep_; f.row = vStep_ == 2 ? vRow_ : vSel_; f.value = vShuffle_ ? 1 : 0; break;
     case DEBRIEF: f.step = leaveT_ >= 0.f ? 1 : 0; f.col = debSel_; break;
@@ -625,12 +649,15 @@ Menu::Choice Menu::step(const Input& in, float dt) {
         break;
     case OPTIONS:
         if (noteT_ > 0.f) { if (ok || back || dx || dy) noteT_ = 0.f; break; } // (a key: back to the rows)
-        optSel_ = (optSel_ + dy + OPTION_ITEMS * 8) % OPTION_ITEMS;
+        optSel_ = (optSel_ + dy + optionItems() * 8) % optionItems();
         if (ok && optSel_ == 0) open(GAMEPAD);
         else if (ok && optSel_ == 1) open(HANDLING);
         else if (ok && optSel_ == 2) open(GRAPHICS);
         else if (ok && optSel_ == 3) open(EXPERIENCE);
         else if (ok && optSel_ == 4) open(MENU);
+#ifdef REFALL_WEB
+        else if (ok && optSel_ == 5) web::checkUpdate();
+#endif
         if (back && overGame_) optLeft_ = true;
         else if (back) open(TITLE);
         break;

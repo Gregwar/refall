@@ -2274,7 +2274,10 @@ int App::run() {
             if (!pl.voyage.empty()) menu_.selectVoyage(pl.voyage); // (unless it was deleted since)
             if (opt_.levelGiven) pl.freeLevel = -1; // (--level wins)
             if (opt_.modeGiven) pl.freeMode = -1;   // (--mode, --worlds too)
-            if (!opt_.worlds.empty()) pl.worldsOff = menu_.place().worldsOff;
+            if (const Menu::Place now = menu_.place(); !opt_.worlds.empty()) { // (the mode it opens on alone)
+                const int to = pl.freeMode >= 0 && pl.freeMode < FREE_MODE_COUNT ? pl.freeMode : now.freeMode;
+                pl.worldsOff[(size_t)to] = now.worldsOff[(size_t)now.freeMode];
+            }
             menu_.restore(pl, !opt_.difficultyGiven);
         }
         savedPlace_ = lastPlace_ = menu_.place();
@@ -3429,7 +3432,7 @@ void App::touchFrame() {
     const bool home = sc == Menu::TITLE || sc == Menu::OPTIONS || sc == Menu::GAMEPAD || sc == Menu::GRAPHICS || sc == Menu::EXPERIENCE || sc == Menu::MENU || sc == Menu::HANDLING;
     const bool quiet = waiting || game_.over() || ending_ != END_NONE || pendingWorld_.index >= 0 || (break_ != BREAK_OFF && !(break_ == BREAK_IN && breakT_ > IN_SHOW));
     web::setTouchMode(menuUp() ? menu_.trying() ? M::TOUCH_PLAY : (home ? M::TOUCH_HOME : M::TOUCH_MENU) : paused_ ? M::TOUCH_PAUSE : break_ == BREAK_OUT && word_.on() ? M::TOUCH_WORD : quiet ? M::TOUCH_BREAK : M::TOUCH_PLAY,
-                      !menuUp() && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1);
+                      !menuUp() && game_.bonusReady(), mode_ == MODE_FREE && !freeRun_.won && lib_.size() > 1, mode_ == MODE_MENU && (sc == Menu::TITLE || sc == Menu::OPTIONS), menuUp() && menu_.trying());
     if (px <= 0.f) return;
     Pointer& p = web::pointer();
     float x = 0, y = 0;

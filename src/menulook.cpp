@@ -12,6 +12,7 @@
 
 #include "library.hpp"
 #include "text.hpp"
+#include "web.hpp"
 
 namespace {
 const Tone WHITE{0xffffff}, GOLD{0xffcf6b}, NIGHT{0x05070f}, GROUND{0x05040d};
@@ -58,8 +59,15 @@ std::vector<MenuLook::Row> MenuLook::rowsOf(Menu::Screen s) const {
         return {{"MUSIC", "PLAY MUSIC IN THE MENU", m.music_ ? "ON" : "OFF", !m.music_},
                 {"SOUNDS", "PLAY SOUNDS IN THE MENU", m.sounds_ ? "ON" : "OFF", !m.sounds_},
                 {"COLORS", "DARK OR LIGHT THEME", m.light_ ? "LIGHT" : "DARK"}};
-    return {{"GAMEPAD", "REMAP THE BUTTONS"}, {"HANDLING", "TUNE HOW PIECES MOVE"}, {"GRAPHICS", "QUALITY AND PERFORMANCE"}, {"EXPERIENCE", "SHAKE AND DROP EFFECTS"},
+    std::vector<Row> rows{{"GAMEPAD", "REMAP THE BUTTONS"}, {"HANDLING", "TUNE HOW PIECES MOVE"}, {"GRAPHICS", "QUALITY AND PERFORMANCE"}, {"EXPERIENCE", "SHAKE AND DROP EFFECTS"},
             {"MENU", "MUSIC, SOUNDS AND COLORS"}};
+#ifdef REFALL_WEB
+    if (m.updates()) {
+        static const char* SAYS[] = {"GET THE LATEST VERSION", "A NEW VERSION IS AVAILABLE", "CHECKING...", "YOU HAVE THE LATEST VERSION", "UPDATING, THE GAME WILL RESTART", "UPDATE FAILED, TRY AGAIN"};
+        rows.push_back({"CHECK FOR UPDATE", SAYS[std::clamp(web::updateState(), 0, 5)]});
+    }
+#endif
+    return rows;
 }
 
 void MenuLook::fill(int w, int h) {
@@ -584,6 +592,11 @@ void MenuLook::optionIcon(int i, float x, float y, float size, Col c) {
             bend({24 + 15 * d, 15, 24 + 16.8f * d, 20, 24 + 16.8f * d, 28, 24 + 15 * d, 33});
             bend({24 + 20.4f * d, 19, 24 + 21.2f * d, 22.5f, 24 + 21.2f * d, 25.5f, 24 + 20.4f * d, 29});
         }
+        break;
+    case 5: // an arrow down to a tray
+        path({{24, 8}, {24, 30}});
+        path({{15, 21}, {24, 30}, {33, 21}});
+        path({{8, 31}, {8, 40}, {40, 40}, {40, 31}});
         break;
     default: // a note
         path({{17, 35}, {17, 11}, {38, 7}, {38, 30}});

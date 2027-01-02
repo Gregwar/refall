@@ -3,6 +3,7 @@
 // own, and those made from the player's YouTube playlists), the levels of the one chosen, free play's difficulty, playlist and
 // starting level, the options, and the end of a run (debrief.cpp). Its state and its keys are here (menu.cpp); MenuLook draws it.
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <future>
 #include <map>
@@ -142,8 +143,9 @@ public:
         int light = -1;         // OPTIONS > MENU > COLORS: 0 dark, 1 light
         int stats = -1;         // OPTIONS > GRAPHICS > STATS: 0 off, 1 on
         int freeMode = -1;
-        std::string oneWorld, oneVariant, variantsOff;
-        std::string worldsOff; // free play's worlds switched off, by their ids ("a,b": one it doesn't know yet is on)
+        std::string oneWorld, oneVariant;
+        // free play's worlds and variants switched off, each mode its own, by their ids ("a,b": one it doesn't know yet is on)
+        std::array<std::string, FREE_MODE_COUNT> worldsOff, variantsOff;
         std::string playlist, voyage; // voyage: the custom voyage open ("" the main one)
         bool operator==(const Place& o) const {
             return titleItem == o.titleItem && voyageDiff == o.voyageDiff && freeDiff == o.freeDiff && freeLevel == o.freeLevel &&
@@ -316,15 +318,19 @@ private:
     struct WorldRows { std::vector<int> first; int row(int i) const; float x(int i) const; int rows() const { return (int)first.size() - 1; } };
     WorldRows worldRows();
     void updateWorlds(const Input& in, int dx, int dy, float dt);
-    bool worldOn(int i) { return !worldsOff_.count(worlds::id(freeWorlds()[(size_t)i].world)); }
+    bool worldOn(int i) { return !worldsOff().count(worlds::id(freeWorlds()[(size_t)i].world)); }
     int worldsOnCount();
-    std::set<std::string> worldsOff_; // (ids)
+    struct LeftOut { std::set<std::string> worlds, variants; }; // ("vanilla", "vanilla:EMBER")
+    std::array<LeftOut, FREE_MODE_COUNT> leftOut_; // each mode its own (NONSTOP: one_, oneVariant_ instead)
+    std::set<std::string>& worldsOff() { return leftOut_[(size_t)freeMode_].worlds; }
+    const std::set<std::string>& worldsOff() const { return leftOut_[(size_t)freeMode_].worlds; }
+    std::set<std::string>& variantsOff() { return leftOut_[(size_t)freeMode_].variants; }
+    const std::set<std::string>& variantsOff() const { return leftOut_[(size_t)freeMode_].variants; }
     // NONSTOP plays in one world alone, chosen by itself (an id; VANILLA at first).
     bool oneWorld() const { return freeMode_ == FREE_NONSTOP; }
     int theOne(); // (its place in freeWorlds)
     std::string one_ = "vanilla", oneVariant_; // (its variant: a name, or empty: any)
     // A world's variants, switched one by one: a button of their own shows them (V, RB), BACK leaves them.
-    std::set<std::string> variantsOff_; // ("vanilla:EMBER")
     bool worldIn_ = false;
     int variantAt_ = 0; // the cursor in it (-1, NONSTOP: any of them)
     const std::vector<std::string>& variantsOf(int i) { return worlds::entry(freeWorlds()[(size_t)i].world).variants; }
@@ -371,7 +377,9 @@ private:
 #endif
     // the options: 0 the gamepad's page, 1 the handling's, 2 the graphics', 3 the experience's, 4 the menu's music on or off,
     // 5 its sounds, 6 its colours, dark or light (kept with the menu's place, the same on every save slot)
-    static constexpr int OPTION_ITEMS = 5, MENU_ITEMS = 3;
+    static constexpr int MENU_ITEMS = 3;
+    bool updates() const; // (the web: a sixth row, CHECK FOR UPDATE; not over a game paused)
+    int optionItems() const { return updates() ? 6 : 5; }
     bool music_ = true, sounds_ = true;
     int shake_ = WellShake::MEDIUM;
     int beatShake_ = WellShake::BEATS;

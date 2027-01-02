@@ -56,7 +56,7 @@ plays in a game nor in its pause menu, its OPTIONS apart (`--mute`: none at all)
     record. The title card before a song names the mode: GARBAGE before the difficulty, 40 LINES alone with its record, no scale.
     The records, one for 40 LINES and one per difficulty for GARBAGE, are each save slot's (`free-records.tsv` next to its
     progress, erased with it; older versions of the game leave it alone) and stand under the modes' names. `--autoplay` sets none.
-  - **WORLDS**, in the other modes, opens a screen of them all, the planets they are in the Voyage, in colour when they are on, in
+  - **WORLDS**, in the other modes (each keeps its own choice), opens a screen of them all, the planets they are in the Voyage, in colour when they are on, in
     grey when they are off: the arrows go over them, Enter (gamepad A) switches one on or off, Space (X) leaves it **alone**, A
     (Y) switches **all** on again; one at least stays on. Free play only plays in those that are on: at each song, with NEW SCENE
     (T), at a peak (`--world-on-peak`); one alone comes back for every song in another of its variants.
@@ -242,7 +242,7 @@ pushed down by a piece that gets there first; the cleared blocks leave faster to
 `REFALL_TEST_LCD=N` sets it in clips and shots, that don't read the kept options.
 
 **TRY IT** plays in the small well beside them with the values as they stand (Esc or B leaves it); on a phone it has the
-screen to itself (the corner's button or the arrow leaves it). A step is due at a time of its own, not at a count of frames, and taken by the first frame past it.
+screen to itself (the corner's button, the pad's BACK or the arrow leaves it). A step is due at a time of its own, not at a count of frames, and taken by the first frame past it.
 Kept with the menu's other options, the same on every save slot (`handling-*` in slot 1's `menu-state.tsv`; out of range: the nearest).
 
 **The web's touch pad** (`web/index.php`, `placePad`): a cross at the left (left, right, faster down, the hard drop above), A and B at the right (both turns),
@@ -260,6 +260,9 @@ The host does it over the finished picture; HOLD, NEXT and the HUD stay where th
 thick frame through it (`src/droprings.cpp`). **DROP BLOCKS** (ON, OFF; ON at first; `--no-drop-blocks` goes without): the blocks tell it too, in the drop's
 colors of their world (`src/dropcolors.cpp`); off, they keep their own colors through the drop. Each by itself, taken up at once, even in the middle of a drop, and kept (`drop-frame`,
 `drop-blocks`) for every slot.
+
+**OPTIONS > CHECK FOR UPDATE** (the web version only, not over a game paused): looks for a newer version of the site, fetches it and reloads the
+page to it, the saves kept. The page's first screen shows an **UPDATE** button when one is there already. Installed as an app, the same.
 
 **OPTIONS > MENU > COLORS** (DARK, LIGHT; DARK at first): the menu's ground very dark under white words, or nearly white under dark ones, its waves lavender and
 pink, the Voyage's galaxy too (`tone()` in `src/menupaint.hpp`: each colour of the dark one has its own on the light one). The game itself, its pause and its debriefs do not

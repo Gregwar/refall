@@ -57,6 +57,11 @@ std::string gfxParam();
 // ?lite=1 / ?lite=0 in the page's address: the worlds' light versions forced on or off (-1: neither)
 int liteOverride();
 
+// OPTIONS > CHECK FOR UPDATE: a newer version of the site looked for, fetched, and the page reloaded to it (index.php).
+enum UpdateState { UPDATE_NONE = -1, UPDATE_IDLE, UPDATE_THERE, UPDATE_CHECKING, UPDATE_LATEST, UPDATE_COMING, UPDATE_FAILED }; // (none: this page can't; there: a newer one known already)
+int updateState();
+void checkUpdate();
+
 // ---- A touch screen. The page says whether it is what one plays with (a touch: yes; a key, a gamepad: no more) and sends
 // the touches on the picture; the game says what shows, so that the page puts its pad over play only.
 bool touching();
@@ -66,7 +71,7 @@ float cssPx();       // the canvas's pixels in a CSS pixel
 Pointer& pointer();
 bool slowPressed(); // the pad's SLOW (the bonus), since last asked
 enum TouchMode { TOUCH_HOME, TOUCH_MENU, TOUCH_PLAY, TOUCH_BREAK, TOUCH_PAUSE, TOUCH_WORD }; // (home: the screens with a corner free for the full screen's button; word: CLEARED across the screen)
-void setTouchMode(TouchMode m, bool slowReady, bool skips); // (slowReady: the bonus full, its button lit; skips: the next song can be asked for)
+void setTouchMode(TouchMode m, bool slowReady, bool skips, bool idle, bool trying); // (trying: HANDLING's small well, SLOW's key a BACK; idle: on the title or in OPTIONS, no game under it: the page may reload; slowReady: the bonus full, its button lit; skips: the next song can be asked for)
 
 } // namespace web
 #endif

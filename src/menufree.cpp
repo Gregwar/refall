@@ -159,7 +159,7 @@ int Menu::theOne() {
 
 bool Menu::variantOn(int i, int k) {
     if (oneWorld()) return i == theOne() && (oneVariant_.empty() || oneVariant_ == variantsOf(i)[(size_t)k]);
-    return !variantsOff_.count(variantId(i, k));
+    return !variantsOff().count(variantId(i, k));
 }
 void Menu::switchVariant(int i, int k) {
     const std::string id = worlds::id(freeWorlds()[(size_t)i].world);
@@ -170,13 +170,13 @@ void Menu::switchVariant(int i, int k) {
     }
     int on = 0;
     for (int j = 0; j < (int)variantsOf(i).size(); j++) on += variantOn(i, j);
-    if (!variantOn(i, k)) variantsOff_.erase(variantId(i, k));
-    else if (on > 1) variantsOff_.insert(variantId(i, k));
+    if (!variantOn(i, k)) variantsOff().erase(variantId(i, k));
+    else if (on > 1) variantsOff().insert(variantId(i, k));
     else { worldsNo_ = 2.2f; refusedNow_ = true; return; }
-    worldsOff_.erase(id); // (a world whose variants are chosen is played)
+    worldsOff().erase(id); // (a world whose variants are chosen is played)
 }
 std::set<std::string> Menu::variantsLeftOut() const {
-    if (!oneWorld()) return variantsOff_;
+    if (!oneWorld()) return variantsOff();
     std::set<std::string> off;
     const int u = worlds::find(one_);
     for (size_t k = 0; u >= 0 && !oneVariant_.empty() && k < worlds::entry(u).variants.size(); k++)
@@ -199,11 +199,11 @@ std::vector<char> Menu::worldsOn() const {
         on[(size_t)u] = 1;
         return on;
     }
-    if (worldsOff_.empty()) return {};
+    if (worldsOff().empty()) return {};
     std::vector<char> on((size_t)worlds::count(), 0);
     int c = 0;
     for (int u = 0; u < worlds::count(); u++) {
-        on[(size_t)u] = !worlds::entry(u).hidden && !worldsOff_.count(worlds::id(u));
+        on[(size_t)u] = !worlds::entry(u).hidden && !worldsOff().count(worlds::id(u));
         c += on[(size_t)u];
     }
     return c ? on : std::vector<char>{};
@@ -212,9 +212,9 @@ std::vector<char> Menu::worldsOn() const {
 void Menu::setWorldsOn(const std::vector<char>& on) {
     for (int u = 0; oneWorld() && u < (int)on.size() && u < worlds::count(); u++)
         if (on[(size_t)u]) { one_ = worlds::id(u); return; }
-    worldsOff_.clear();
+    worldsOff().clear();
     for (int u = 0; !on.empty() && u < worlds::count(); u++)
-        if (!worlds::entry(u).hidden && !(u < (int)on.size() && on[(size_t)u])) worldsOff_.insert(worlds::id(u));
+        if (!worlds::entry(u).hidden && !(u < (int)on.size() && on[(size_t)u])) worldsOff().insert(worlds::id(u));
 }
 
 // The arrows go over the planets (left and right on to the next row at a row's end), OK switches the one chosen, ALONE leaves
@@ -229,11 +229,11 @@ void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
         else if (oneWorld()) {
             if (in.pressed(A_UI_OK)) { switchVariant(worldSel_, variantAt_); open(FREE); freeRow_ = FR_WORLDS; }
         } else if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) {
-            for (int k = 0; k < m; k++) variantsOff_.erase(variantId(worldSel_, k));
+            for (int k = 0; k < m; k++) variantsOff().erase(variantId(worldSel_, k));
         } else if (in.pressed(A_UI_ALT)) {
-            for (int k = 0; k < m; k++) if (k != variantAt_) variantsOff_.insert(variantId(worldSel_, k));
-            variantsOff_.erase(variantId(worldSel_, variantAt_));
-            worldsOff_.erase(worlds::id(freeWorlds_[(size_t)worldSel_].world));
+            for (int k = 0; k < m; k++) if (k != variantAt_) variantsOff().insert(variantId(worldSel_, k));
+            variantsOff().erase(variantId(worldSel_, variantAt_));
+            worldsOff().erase(worlds::id(freeWorlds_[(size_t)worldSel_].world));
         } else if (in.pressed(A_UI_OK)) switchVariant(worldSel_, variantAt_);
         return;
     }
@@ -266,15 +266,15 @@ void Menu::updateWorlds(const Input& in, int dx, int dy, float dt) {
         one_ = idOf(worldSel_);
         open(FREE);
         freeRow_ = FR_WORLDS;
-    } else if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) { worldsOff_.clear(); variantsOff_.clear(); worldsNo_ = 0; } // (the pad's Y is the second action too: this one first)
+    } else if (in.pressed(A_UI_ALL) || in.pressed(A_UI_LAST)) { worldsOff().clear(); variantsOff().clear(); worldsNo_ = 0; } // (the pad's Y is the second action too: this one first)
     else if (in.pressed(A_UI_ALT)) {
         for (int i = 0; i < n; i++)
-            if (i != worldSel_) worldsOff_.insert(idOf(i));
-        worldsOff_.erase(idOf(worldSel_));
+            if (i != worldSel_) worldsOff().insert(idOf(i));
+        worldsOff().erase(idOf(worldSel_));
         worldsNo_ = 0;
     } else if (in.pressed(A_UI_OK)) {
-        if (!worldOn(worldSel_)) worldsOff_.erase(idOf(worldSel_));
-        else if (worldsOnCount() > 1) worldsOff_.insert(idOf(worldSel_));
+        if (!worldOn(worldSel_)) worldsOff().erase(idOf(worldSel_));
+        else if (worldsOnCount() > 1) worldsOff().insert(idOf(worldSel_));
         else { worldsNo_ = 2.2f; refusedNow_ = true; }
     }
 }

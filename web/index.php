@@ -44,46 +44,74 @@ if (PHP_SAPI === 'cli-server') {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <script>
   // The service worker (sw.js): the headers the threads need where the server sent none (the page then reloads once
-  // under it), and the game kept on the device. A new version of the site is fetched behind the page; the cover then
-  // shows UPDATE, which reloads the page to it (pressed before it is all there, as soon as it is).
+  // under it), and the game kept on the device. A new version of the site is fetched behind the page; the cover
+  // then shows UPDATE, which reloads the page to it (pressed before it is all there, as soon as it is); the game's OPTIONS
+  // look for one too (CHECK FOR UPDATE).
   if ("serviceWorker" in navigator && isSecureContext) {
     const sw = navigator.serviceWorker, had = !!sw.controller;
+    let wanted = false; // (UPDATE pressed)
     const reload = (why) => { if (sessionStorage.getItem("refall-reload") !== why) { sessionStorage.setItem("refall-reload", why); location.reload(); } };
     if (crossOriginIsolated) sessionStorage.removeItem("refall-reload");
     sw.addEventListener("controllerchange", () => {
       if (!crossOriginIsolated) reload("isolate");
+      else if (wanted) location.reload();
       else if (had && !window.refallStarted) reload("update");
     });
     sw.register("sw.js").then((reg) => {
       if (!crossOriginIsolated && sw.controller) reload("isolate");
-      if (!had) return; // (a first visit: nothing older to replace)
-      let newer = null, wanted = false;
+      let newer = null, says = 0, saidAt = 0; // (says: web.hpp's UpdateState)
       const button = () => document.getElementById("update");
+      const idle = () => !window.refallStarted || window.refallIdle; // (never in the middle of a game)
+      const say = (n) => { says = n; saidAt = Date.now(); };
       const show = () => {
         if (!button()) return;
         button().hidden = !newer;
         button().textContent = wanted ? "UPDATING..." : "UPDATE";
       };
-      const take = () => { if (wanted && !window.refallStarted && newer && newer.state === "installed") newer.postMessage("skipWaiting"); };
+      const take = () => {
+        if (!wanted || !idle() || !newer || newer.state !== "installed") return;
+        const w = newer, go = () => w.postMessage("skipWaiting");
+        if (window.refallSave) window.refallSave(go); else go();
+      };
       const offer = (w) => {
-        if (!w) return;
+        if (!w || w === newer || !reg.active) return; // (none before it: a first visit)
         newer = w;
         w.addEventListener("statechange", () => {
-          if (w.state === "redundant" && newer === w) { newer = null; wanted = false; } // (not all of it came, or a newer one did)
+          if (w.state === "redundant" && newer === w) { // (not all of it came, or a newer one did)
+            newer = null;
+            if (wanted || says === 2) say(5);
+            wanted = false;
+          }
           show();
           take();
         });
         show();
       };
+      const want = () => { wanted = true; say(4); show(); take(); };
+      const check = () => {
+        if (wanted || says === 2) return;
+        if (newer) { want(); return; }
+        say(2);
+        reg.update().then(() => setTimeout(() => {
+          offer(reg.installing || reg.waiting);
+          if (newer) want(); else if (says === 2) say(3); // (else it failed meanwhile)
+        }, 300)).catch(() => say(5));
+      };
+      // (what came of it told for a while)
+      const state = () => {
+        if ((says === 3 || says === 5) && Date.now() - saidAt > 8000) says = 0;
+        return says || (newer ? 1 : 0);
+      };
+      window.refallUpdate = { state, check, take };
       const ready = () => {
-        button().addEventListener("click", (e) => { e.stopPropagation(); wanted = true; show(); take(); });
+        button().addEventListener("click", (e) => { e.stopPropagation(); want(); });
         show();
       };
       if (document.readyState === "loading") addEventListener("DOMContentLoaded", ready); else ready();
       offer(reg.installing || reg.waiting);
       reg.addEventListener("updatefound", () => offer(reg.installing));
-      // (a page left open: looked for again when it is back in front)
-      document.addEventListener("visibilitychange", () => { if (!document.hidden && !window.refallStarted) reg.update().catch(() => {}); });
+      // (a page or an app left open: looked for again when it is back in front)
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && idle()) reg.update().catch(() => {}); });
     }).catch((e) => console.warn("[web] service worker:", e));
   }
 </script>
@@ -133,6 +161,7 @@ if (PHP_SAPI === 'cli-server') {
   #pad .slow i { color: rgba(255,255,255,.5); font-size: 12px; letter-spacing: .06em; }
   #pad.menus .slow i { color: inherit; font-size: 18px; }
   #pad:not(.menus) .up, #pad.menus .drop, #pad.menus .hold { display: none; }
+  #pad .slow.back i { color: inherit; }
   #pad .slow.ready i { color: #ffcf6b; border-color: #ffcf6b; }
   #pad .start, #pad .full, #pad .next { width: 44px; height: 44px; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)); }
   #pad .next { right: calc(max(8px, env(safe-area-inset-right)) + 46px); }
@@ -302,8 +331,8 @@ if (PHP_SAPI === 'cli-server') {
     for (const hand of pad.querySelectorAll(".hand")) if (hand.letGo) hand.letGo();
     for (const el of pad.querySelectorAll(".down")) el.classList.remove("down");
   }
-  // what the game shows (web.hpp's TouchMode): in the menus and the pause, SLOW is the pad's X, the drop an arrow up
-  window.refallTouchMode = (mode, slowReady, skips) => {
+  // what the game shows (web.hpp's TouchMode): in the menus and the pause, SLOW is the pad's X, the drop an arrow up; trying the HANDLING, it is BACK (the pause's button, which leaves it)
+  window.refallTouchMode = (mode, slowReady, skips, trying) => {
     const pad = document.getElementById("pad"), names = ["home", "menu", "play", "break", "pause", "word"];
     if (!pad.classList.contains(names[mode])) {
       pad.classList.remove(...names);
@@ -311,8 +340,9 @@ if (PHP_SAPI === 'cli-server') {
       const menus = mode < 2 || mode === 4, x = pad.querySelector(".slow");
       pad.classList.toggle("menus", menus);
       pad.querySelector(".u").classList.toggle("once", !menus);
-      x.firstChild.textContent = menus ? "X" : "SLOW";
-      if (menus) x.dataset.b = "2"; else delete x.dataset.b;
+      x.firstChild.textContent = menus ? "X" : trying ? "BACK" : "SLOW";
+      x.classList.toggle("back", trying);
+      if (menus) x.dataset.b = "2"; else if (trying) x.dataset.b = "9"; else delete x.dataset.b;
       letGo();
       placePad();
     }
