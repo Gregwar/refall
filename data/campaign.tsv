@@ -6,6 +6,7 @@
 # Over the 60 levels it only climbs, a little more at each level than at the one before (never back down at a zone's start):
 # from a to b, a + (b - a) (s t + (1 - s) t^2) at t = (level - 1) / 59, s = 0.96, 0.48, 0.38 and 0.48 on EASY, NORMAL, HARD
 # and EXPERT (whose b is 41.5, stopped at 40: its last three levels).
+# The fall is then 0.45 times as fast on EASY, 0.6 on NORMAL, 1.15 on EXPERT (carddiff::voyageMultiplier).
 # Columns are separated by tabs; lines starting with # are comments. The game reads this file from the
 # sources when it starts (else the copy built into it, or --campaign FILE).
 # stage	song	id	world	easy	normal	hard	expert	title

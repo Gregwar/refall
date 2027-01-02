@@ -20,8 +20,10 @@ float speed(float velocity, float multiplier) {
     return std::min((1.f + 9.f * Game::speedDifficulty(velocity)) * multiplier, TOP);
 }
 
+float voyageMultiplier(int diff) { return diff < DIFF_HARD ? freePlayMultiplier(diff) : expertRules(diff) ? 1.15f : 1.f; }
+
 float levelSpeed(const CampaignSong& level, int diff) {
-    return speed(level.level[diff], expertRules(diff) ? EXPERT_VOYAGE_SPEED : 1.f);
+    return speed(level.level[diff], voyageMultiplier(diff));
 }
 
 void range(const Campaign& c, int diff, float& lo, float& hi) {

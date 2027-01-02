@@ -3523,8 +3523,8 @@ void App::beginSession(const Menu::Choice& c) {
         voyageRun_.start(&campaign_, &progress_, c.level, c.difficulty);
         for (int l = c.level; l < campaign_.levels(); l++) paths.push_back(campaign_.level(l).entry());
         fixed = first.level[c.difficulty];
-        // EXPERT's fall is a little faster again on top of its velocities (which stop at the top, 40), MASTER's too
-        speedMul_ = expertRules(c.difficulty) ? carddiff::EXPERT_VOYAGE_SPEED : 1.f;
+        // (EASY and NORMAL slower than their velocities say, EXPERT, whose velocities stop at the top, 40, a little faster, MASTER too)
+        speedMul_ = carddiff::voyageMultiplier(c.difficulty);
         if (opt_.world.empty() && !first.world.empty()) forcedWorld_ = worlds::parse(first.world, &forcedVariant_);
         int w, h;
         fbSize(w, h);

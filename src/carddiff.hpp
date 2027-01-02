@@ -16,8 +16,10 @@ namespace carddiff {
 // The fall's speed at a velocity under a gravity multiplier (free play's difficulty, the Voyage's EXPERT), in a section
 // at x1 (App::updateGravity): 1 is velocity 1 on HARD, so at level 1 it is the multiplier the menu shows.
 float speed(float velocity, float multiplier);
-// A level of the Voyage's, on a difficulty (EXPERT's gravity on the Voyage: a little more than HARD's).
-constexpr float EXPERT_VOYAGE_SPEED = 1.15f;
+// The Voyage's gravity multiplier on a difficulty, on top of its velocities: EASY and NORMAL as slow as in free play, EXPERT's (and MASTER's)
+// a little more than HARD's.
+float voyageMultiplier(int diff);
+// A level of the Voyage's, on a difficulty.
 float levelSpeed(const CampaignSong& level, int diff);
 // The slowest and the fastest of a voyage's levels on a difficulty.
 void range(const Campaign& voyage, int diff, float& lo, float& hi);

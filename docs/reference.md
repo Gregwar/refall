@@ -200,6 +200,8 @@ else the copy built into it. The shipped Voyage tours 60 worlds once each (SKY W
 ends it) on songs of the default playlist. Its velocities only climb, a little more at each level than at the
 one before: EASY goes from 1.6 to 7.2, NORMAL from 2.2 to 14.4, HARD from 7 to 32.8,
 EXPERT from 16 to 40 (reached three levels before the end), each on one curve (its formula is in the file).
+On EASY the fall is 0.45 times as fast as its velocity says, on NORMAL 0.6 times, as in free play: 1.3 to 3.8 rows a second and 2 to 9.6, before the
+song's sections (HARD: 8.3 to 35).
 On HARD, from velocity 30 on (the last five levels), the drops go into hyperdrop (20G: a piece falls to the stack the
 moment it appears, with a longer lock delay to slide and turn it along the stack; at velocity 40, free play's top, the
 choruses too), the rest of the song keeping a visible fall.
