@@ -3716,6 +3716,7 @@ void App::startMode(int mode) {
     freeRun_.start(mode);
     goalA_ = 0;
     game_.setBonusAllowed(mode != FREE_FORTY);
+    game_.setLevelHeld(freemodes::timed(mode)); // (against the clock: the same speed from one end to the other)
     if (mode == FREE_FORTY) game_.setFixedLevel(1.f);
     if (mode != FREE_GARBAGE) return;
     freemodes::layGarbage(game_, runSeed_ ^ splitmix64(sceneCounter_ * 101 + 7));

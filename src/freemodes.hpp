@@ -5,7 +5,8 @@
 //   NONSTOP     the same in one world, the songs following each other without a break, as they do in the modes below
 //   40 LINES    forty lines against the clock: one slow, constant fall (EASY's level 1), no level, no difficulty, no slow
 //               motion; the fortieth line ends it
-//   GARBAGE     a random, untidy stack to clean: won as soon as nothing is left above the third row from the bottom
+//   GARBAGE     a random, untidy stack to clean: won as soon as nothing is left above the third row from the bottom; the level
+//               stays the one chosen
 #include <cstdint>
 #include <map>
 #include <string>

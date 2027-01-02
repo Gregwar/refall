@@ -48,7 +48,7 @@ plays in a game nor in its pause menu, its OPTIONS apart (`--mute`: none at all)
     HUD has the time (hundredths), the lines of 40 and the record. The line that makes forty (or more) ends the run at once.
   - **GARBAGE**: the well starts with 10 rows of garbage, a hole or two in each, never one under another, another garbage each
     time; the run is won as soon as a piece placed leaves nothing above the dotted line, three rows from the bottom, which lights
-    up. No other garbage comes. Difficulty, starting level, levels and bonus as in JOURNEY. The garbage is laid as welded
+    up. No other garbage comes. Difficulty and bonus as in JOURNEY; the level stays the one chosen, the lines don't raise it. The garbage is laid as welded
     pieces, two of a kind never side by side, told to the worlds as a filled board is (`GameEvent::Fill`); the line is the
     host's (`src/goalline.cpp`).
   - These two are timed: the clock runs from the first piece's appearance, in play only (not in a pause), in real time, and on

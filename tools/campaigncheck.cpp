@@ -379,6 +379,7 @@ int main(int argc, char** argv) {
                 Game g;
                 g.reset(seed);
                 g.setBonusAllowed(mode != FREE_FORTY);
+                g.setLevelHeld(timed(mode));
                 if (mode == FREE_GARBAGE) layGarbage(g, seed);
                 g.events().clear();
                 Run r;
@@ -398,6 +399,7 @@ int main(int argc, char** argv) {
                         g.update(1.f / 60);
                         for (const GameEvent& e : g.events()) r.event(e, g);
                         g.events().clear();
+                        CHECK(g.level() == g.startLevel()); // (never raised by the lines)
                         if (r.started && !r.won) played += 1.0 / 60;
                     }
                     r.tick(now, !paused);

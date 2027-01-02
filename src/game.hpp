@@ -157,11 +157,13 @@ public:
     // A fixed level (the campaign: each song's velocity is set by the campaign data, lines don't raise it) may be
     // fractional (e.g. 7.5); 0 goes back to levels rising with lines.
     int level() const {
-        return fixedLevel_ > 0.f ? std::clamp((int)(fixedLevel_ + 0.5f), 1, MAX_LEVEL) : std::min(MAX_LEVEL, startLevel_ + lines_ / LINES_PER_LEVEL);
+        return fixedLevel_ > 0.f ? std::clamp((int)(fixedLevel_ + 0.5f), 1, MAX_LEVEL) : std::min(MAX_LEVEL, startLevel_ + (levelHeld_ ? 0 : lines_ / LINES_PER_LEVEL));
     }
     // The level a game starts at (kept by reset(): a game over starts again from it).
     void setStartLevel(int level) { startLevel_ = std::clamp(level, 1, MAX_LEVEL); }
     int startLevel() const { return startLevel_; }
+    // The level stays the one it starts at, whatever the lines (free play's GARBAGE, a run against the clock).
+    void setLevelHeld(bool held) { levelHeld_ = held; }
     // The velocity: the fixed one, or the level reached with the lines (level 1 .. MAX_LEVEL is velocity 1 .. MAX_VELOCITY:
     // the same scale).
     static constexpr float MAX_VELOCITY = 40.f, TWENTY_G = 30.f; // (20G: see the app's gravity)
@@ -272,6 +274,7 @@ private:
     bool over_ = false, halted_ = false, bonusAllowed_ = true;
     float visX_ = 0, visY_ = 0;
     float fallFrac_ = 0, fallSpeed_ = 0;
+    bool levelHeld_ = false;
     float seenY_ = 0; // the row the lock delay waits for (see update)
     int score_ = 0, lines_ = 0, best_ = 0, combo_ = -1;
     int bonusLines_ = 0; // gauge steps charged
